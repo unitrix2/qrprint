@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "dimensions": {
+    "width": 75,
+    "height": 100,
+    "unit": "mm",
+    "aspectLock": true
+  },
+  "margin": {
+    "enabled": true,
+    "uniform": true,
+    "total": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0,
+    "left": 0
+  },
+  "split": {
+    "enabled": true,
+    "axis": "auto",
+    "gap": 0,
+    "splitOdd": true,
+    "breakCaption": false,
+    "cutLine": false
+  },
+  "qr": {
+    "enabled": true,
+    "size": 140,
+    "verticalPosition": 0,
+    "errorCorrection": "L"
+  },
+  "border": {
+    "enabled": true,
+    "thickness": 2,
+    "radius": 15,
+    "uniformInset": true,
+    "inset": 0,
+    "verticalInset": 0,
+    "horizontalInset": 0
+  },
+  "code": {
+    "enabled": true,
+    "size": 32,
+    "gap": 20,
+    "font": "Arial",
+    "bold": true,
+    "italic": false,
+    "underline": false
+  },
+  "caption": {
+    "enabled": true,
+    "size": 22,
+    "gap": 15,
+    "font": "Arial",
+    "bold": true,
+    "italic": false,
+    "underline": false
+  },
+  "output": {
+    "format": "png",
+    "folderMode": false,
+    "printMode": "single"
+  },
+  "appearance": {
+    "theme": "light",
+    "previewLayout": "grid",
+    "focusMode": false
+  }
+}
