@@ -1,0 +1,2401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FE QR Print Pro</title>
+    <script src="vendor/tailwind.min.js"></script>
+    <script src="vendor/jsQR.min.js"></script>
+    <script src="vendor/xlsx.full.min.js"></script>
+    <script src="vendor/qrcode.min.js"></script>
+    <script src="vendor/jszip.min.js"></script>
+    <script src="vendor/html2canvas.min.js"></script>
+    <script src="vendor/jspdf.umd.min.js"></script>
+    <script src="vendor/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+        // Premium theme switch — drives the (hidden) native #theme-selector so all
+        // existing theme logic keeps working untouched.
+        function setTheme(v) {
+            const s = document.getElementById('theme-selector');
+            if (!s) return;
+            if (![...s.options].some(o => o.value === v)) v = 'light';
+            s.value = v;
+            s.dispatchEvent(new Event('change'));
+            document.querySelectorAll('.theme-switch button').forEach(b => b.classList.toggle('active', b.dataset.t === v));
+            try { localStorage.setItem('fe-theme', v); } catch (e) {}
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            let saved = 'light';
+            try { saved = localStorage.getItem('fe-theme') || 'light'; } catch (e) {}
+            setTheme(saved);
+        });
+    </script>
+
+    <style>
+        /* ============================================================
+           DESIGN TOKENS — refined premium multi-color system
+           ============================================================ */
+        /* ---- GLASS (default): frosted premium, vibrant indigo→violet→fuchsia ---- */
+        :root, body[data-theme="light"] {
+            --bg-1:#e9edff; --bg-2:#f3eefe; --bg-3:#fdeef8;
+            --surface:rgba(255,255,255,.72);
+            --surface-2:rgba(255,255,255,.55);
+            --surface-3:rgba(255,255,255,.85);
+            --border:rgba(148,163,184,.28);
+            --border-strong:rgba(139,92,246,.5);
+            --text:#181f3a; --muted:#5b6689; --heading:#141a35;
+            --a1:#6366f1; --a2:#8b5cf6; --a3:#e0509e;
+            --a1-soft:rgba(99,102,241,.12); --a2-soft:rgba(139,92,246,.14);
+            --blob1:#c7d2fe; --blob2:#f5d0fe; --blob3:#a5f3fc;
+            --shadow:0 22px 50px -22px rgba(99,70,229,.42);
+            --ring:0 0 0 1px rgba(255,255,255,.6) inset;
+            --track:rgba(148,163,184,.32);
+            --glass-blur:20px; --glass-sat:170%;
+            --designer-bg:linear-gradient(135deg,#e9edff,#f3eefe 50%,#fdeef8);
+        }
+        /* ---- CYBER: dark, high-contrast cyan + violet neon ---- */
+        body[data-theme="dark"] {
+            --bg-1:#060913; --bg-2:#080d1f; --bg-3:#0a0712;
+            --surface:rgba(18,26,48,.66);
+            --surface-2:rgba(24,34,60,.6);
+            --surface-3:rgba(30,42,74,.8);
+            --border:rgba(56,189,248,.2);
+            --border-strong:rgba(56,189,248,.65);
+            --text:#dbeafe; --muted:#8aa0c6; --heading:#f0f9ff;
+            --a1:#22d3ee; --a2:#818cf8; --a3:#e879f9;
+            --a1-soft:rgba(34,211,238,.14); --a2-soft:rgba(129,140,248,.18);
+            --blob1:#0e7490; --blob2:#4338ca; --blob3:#a21caf;
+            --shadow:0 24px 55px -20px rgba(0,0,0,.85);
+            --ring:0 0 0 1px rgba(56,189,248,.14) inset;
+            --track:rgba(56,189,248,.22);
+            --glass-blur:16px; --glass-sat:150%;
+            --designer-bg:linear-gradient(135deg,#060913,#080d1f 50%,#0a0712);
+        }
+        /* ---- MINIMAL: clean, spacious, muted slate + single indigo accent ---- */
+        body[data-theme="gradient"] {
+            --bg-1:#fbfbfd; --bg-2:#f6f7fb; --bg-3:#f2f3f8;
+            --surface:#ffffff;
+            --surface-2:#f7f8fb;
+            --surface-3:#eef1f6;
+            --border:#e6e9f0;
+            --border-strong:#cfd6e4;
+            --text:#1f2430; --muted:#7a8296; --heading:#161a24;
+            --a1:#4f46e5; --a2:#6366f1; --a3:#7c73ff;
+            --a1-soft:rgba(79,70,229,.08); --a2-soft:rgba(99,102,241,.1);
+            --blob1:#e8eaf5; --blob2:#eef0f8; --blob3:#f0eefb;
+            --shadow:0 10px 30px -16px rgba(30,41,59,.22);
+            --ring:none;
+            --track:#e6e9f0;
+            --glass-blur:0px; --glass-sat:100%;
+            --designer-bg:linear-gradient(135deg,#fbfbfd,#f6f7fb 50%,#f2f3f8);
+        }
+        /* ---- APPLE: authentic apple.com — off-white, SF type, system blue, hairlines,
+           soft shadows, no gradients/glow. Built from real Apple tokens. ---- */
+        body[data-theme="apple"] {
+            --bg-1:#fbfbfd; --bg-2:#fbfbfd; --bg-3:#f5f5f7;
+            --surface:#ffffff;
+            --surface-2:#f5f5f7;
+            --surface-3:#f5f5f7;
+            --border:#d2d2d7;
+            --border-strong:#0071e3;
+            --text:#1d1d1f; --muted:#6e6e73; --heading:#1d1d1f;
+            --a1:#0071e3; --a2:#0071e3; --a3:#0077ed;
+            --a1-soft:rgba(0,113,227,.08); --a2-soft:rgba(0,113,227,.1);
+            --blob1:#e8f0fe; --blob2:#f5f5f7; --blob3:#eef4ff;
+            --shadow:0 4px 16px rgba(0,0,0,.08);
+            --ring:none;
+            --track:rgba(120,120,128,.20);
+            --glass-blur:0px; --glass-sat:100%;
+            --designer-bg:#fbfbfd;
+            --apple-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+        }
+
+        /* ============================================================
+           BASE + ANIMATED AURORA BACKGROUND
+           ============================================================ */
+        * { box-sizing:border-box; }
+        html { scroll-behavior:smooth; }
+        body {
+            margin:0;
+            background:linear-gradient(135deg,var(--bg-1),var(--bg-2) 55%,var(--bg-3));
+            color:var(--text);
+            min-height:100vh;
+            position:relative;
+            overflow-x:hidden;
+            transition:background .6s ease,color .5s ease;
+        }
+        body::before, body::after {
+            content:""; position:fixed; z-index:0; border-radius:50%;
+            filter:blur(90px); opacity:.6; pointer-events:none; transition:background .6s ease;
+        }
+        body::before { width:46vw; height:46vw; top:-10vw; left:-8vw;
+            background:radial-gradient(circle at 30% 30%,var(--blob1),transparent 70%);
+            animation:drift1 16s ease-in-out infinite; }
+        body::after { width:42vw; height:42vw; bottom:-12vw; right:-6vw;
+            background:radial-gradient(circle at 60% 40%,var(--blob2),transparent 70%);
+            animation:drift2 20s ease-in-out infinite; }
+        .aurora-3 { position:fixed; z-index:0; border-radius:50%;
+            width:40vw; height:40vw; top:32%; left:42%;
+            background:radial-gradient(circle at 50% 50%,var(--blob3),transparent 70%);
+            filter:blur(100px); opacity:.45; pointer-events:none;
+            animation:drift3 24s ease-in-out infinite; }
+        nav, main { position:relative; z-index:1; }
+
+        /* mouse-reactive particle field (behind content, above aurora) */
+        #particle-canvas { position:fixed; inset:0; z-index:0; pointer-events:none; opacity:.9; }
+
+        /* ---- animated custom dropdowns ---- */
+        .dd { position:relative; }
+        .dd-btn { display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; width:100%; }
+        .dd-btn .dd-chev { transition:transform .3s cubic-bezier(.2,.8,.2,1); flex:0 0 auto; }
+        .dd.open .dd-btn { border-color:var(--a2); box-shadow:0 0 0 4px color-mix(in srgb,var(--a2) 20%,transparent); }
+        .dd.open .dd-chev { transform:rotate(180deg); }
+        .dd-menu {
+            position:absolute; z-index:200; top:calc(100% + 7px); left:0; min-width:100%;
+            background:var(--surface); border:1px solid var(--border); border-radius:14px;
+            box-shadow:var(--shadow); padding:6px;
+            opacity:0; transform:translateY(-10px) scale(.94); transform-origin:top center;
+            pointer-events:none; transition:opacity .2s ease, transform .3s cubic-bezier(.2,.8,.2,1);
+            backdrop-filter:blur(14px) saturate(160%); -webkit-backdrop-filter:blur(14px) saturate(160%);
+        }
+        .dd.open .dd-menu { opacity:1; transform:none; pointer-events:auto; }
+        .dd-opt {
+            padding:8px 12px; border-radius:9px; font-weight:700; font-size:.75rem; cursor:pointer;
+            color:var(--text); white-space:nowrap; opacity:0; transform:translateX(-8px);
+            transition:background .16s ease, color .16s ease, transform .16s ease;
+        }
+        .dd.open .dd-opt { animation:ddItem .32s cubic-bezier(.2,.8,.2,1) forwards; }
+        .dd-opt:hover { background:var(--a2-soft); color:var(--a2); transform:translateX(3px); }
+        .dd-opt.sel { background:linear-gradient(120deg,var(--a1),var(--a2)); color:#fff; }
+        @keyframes ddItem { to { opacity:1; transform:none; } }
+
+        /* ---- orientation segmented toggle ---- */
+        .orient-switch { display:flex; gap:4px; padding:4px; border-radius:11px; }
+        .orient-btn {
+            flex:1; padding:6px 4px; border-radius:8px; font-size:.68rem; font-weight:800;
+            text-transform:uppercase; letter-spacing:.05em; cursor:pointer; border:none;
+            background:transparent; color:var(--muted);
+            display:flex; align-items:center; justify-content:center; gap:5px;
+            transition:all .28s cubic-bezier(.2,.8,.2,1);
+        }
+        .orient-btn svg { transition:transform .3s ease; }
+        .orient-btn.active-orient {
+            background:linear-gradient(120deg,var(--a1),var(--a2)); color:#fff;
+            box-shadow:0 6px 16px -6px color-mix(in srgb,var(--a2) 70%,transparent);
+            transform:translateY(-1px);
+        }
+
+        /* ---- error-correction segmented toggle (L/M/Q/H) ---- */
+        .ec-switch { display:flex; gap:3px; padding:3px; border-radius:9px; }
+        .ec-btn {
+            flex:1; padding:4px 0; border-radius:6px; font-size:.72rem; font-weight:800;
+            cursor:pointer; border:none; background:transparent; color:var(--muted);
+            transition:all .24s cubic-bezier(.2,.8,.2,1);
+        }
+        .ec-btn:hover { color:var(--text); }
+        .ec-btn.active-ec {
+            background:linear-gradient(120deg,var(--a1),var(--a2)); color:#fff;
+            box-shadow:0 5px 14px -6px color-mix(in srgb,var(--a2) 70%,transparent);
+        }
+
+        /* ---- font picker + B/I/U style toggles (MS-Word-like) ---- */
+        .font-row { display:flex; gap:5px; align-items:stretch; }
+        .font-row .dd { flex:1 1 auto; min-width:0; }
+        .font-row .dd-btn { padding:4px 8px !important; }
+        .font-row .dd-btn .dd-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.72rem; }
+        .fx-group { display:flex; gap:3px; flex:0 0 auto; }
+        .fx-btn {
+            width:22px; display:flex; align-items:center; justify-content:center;
+            border-radius:7px; border:1px solid var(--border); background:var(--surface-2);
+            color:var(--text); font-size:.72rem; cursor:pointer; line-height:1;
+            transition:all .18s ease;
+        }
+        .fx-btn .fx-b { font-weight:900; }
+        .fx-btn .fx-i { font-style:italic; font-weight:800; font-family:Georgia,serif; }
+        .fx-btn .fx-u { text-decoration:underline; font-weight:800; }
+        .fx-btn:hover { border-color:var(--a2); color:var(--a2); }
+        .fx-btn.on {
+            background:linear-gradient(120deg,var(--a1),var(--a2)); color:#fff; border-color:transparent;
+            box-shadow:0 5px 14px -6px color-mix(in srgb,var(--a2) 70%,transparent);
+        }
+        /* font menu is positioned:fixed by JS so it can't be clipped by the tools' overflow
+           and never forces the panel to scroll; each option previews in its own font. */
+        /* font menu is position:fixed, so min-width:100% would resolve to the VIEWPORT
+           width (full-screen band bug). Force a fixed compact width instead. */
+        .dd-menu.font-menu { position:fixed; min-width:0; width:210px; max-height:230px; overflow-y:auto; padding:4px; }
+        .dd-menu.font-menu .dd-opt { font-size:.75rem; padding:5px 10px; border-radius:7px; }
+
+        @keyframes drift1 { 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(9vw,7vh) scale(1.18);} }
+        @keyframes drift2 { 0%,100%{transform:translate(0,0) scale(1);} 50%{transform:translate(-8vw,-6vh) scale(1.22);} }
+        @keyframes drift3 { 0%,100%{transform:translate(-50%,-50%) scale(1);} 50%{transform:translate(-38%,-62%) scale(1.28);} }
+
+        ::-webkit-scrollbar { width:10px; height:10px; }
+        ::-webkit-scrollbar-track { background:transparent; }
+        ::-webkit-scrollbar-thumb { background:linear-gradient(var(--a1),var(--a2)); border-radius:10px; border:2px solid transparent; background-clip:padding-box; }
+        ::-webkit-scrollbar-thumb:hover { background:linear-gradient(var(--a2),var(--a3)); background-clip:padding-box; }
+        ::selection { background:var(--a2); color:#fff; }
+
+        /* ============================================================
+           SURFACES + REUSABLE PREMIUM BITS
+           ============================================================ */
+        .surface {
+            background:var(--surface);
+            border:1px solid var(--border);
+            box-shadow:var(--shadow), var(--ring);
+            backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+            -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+            transition:transform .4s cubic-bezier(.2,.8,.2,1),box-shadow .4s ease,border-color .4s ease,background .5s ease;
+        }
+        /* gradient hairline edge on key panels (glass + cyber only) */
+        .edge-glow { position:relative; }
+        .edge-glow::before {
+            content:""; position:absolute; inset:0; border-radius:inherit; padding:1px; pointer-events:none;
+            background:linear-gradient(135deg,color-mix(in srgb,var(--a1) 55%,transparent),transparent 40%,transparent 60%,color-mix(in srgb,var(--a3) 55%,transparent));
+            -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+            -webkit-mask-composite:xor; mask-composite:exclude; opacity:.9;
+        }
+        body[data-theme="gradient"] .edge-glow::before { opacity:.35; }
+        .lift:hover { transform:translateY(-4px); border-color:var(--border-strong); box-shadow:0 26px 55px -22px color-mix(in srgb,var(--a2) 55%,transparent); }
+
+        .grad-text {
+            background:linear-gradient(120deg,var(--a1),var(--a2),var(--a3),var(--a1));
+            background-size:250% auto;
+            -webkit-background-clip:text; background-clip:text;
+            -webkit-text-fill-color:transparent; color:transparent;
+            animation:gradShift 5s linear infinite;
+        }
+        @keyframes gradShift { to { background-position:250% center; } }
+
+        /* entrance */
+        .enter { opacity:0; animation:fadeUp .7s cubic-bezier(.2,.8,.2,1) forwards; }
+        @keyframes fadeUp { from{opacity:0; transform:translateY(26px) scale(.98);} to{opacity:1; transform:none;} }
+        .floaty { animation:floaty 4s ease-in-out infinite; }
+        @keyframes floaty { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-9px);} }
+
+        /* gradient CTA with continuous glow-pulse + shine on hover */
+        .btn-grad {
+            position:relative; overflow:hidden; isolation:isolate;
+            background:linear-gradient(120deg,var(--a1),var(--a2));
+            color:#fff; border:none; cursor:pointer;
+            box-shadow:0 10px 24px -8px color-mix(in srgb,var(--a2) 70%,transparent);
+            animation:glowPulse 3.2s ease-in-out infinite;
+            transition:transform .28s cubic-bezier(.2,.8,.2,1),filter .28s ease;
+        }
+        @keyframes glowPulse {
+            0%,100%{ box-shadow:0 10px 24px -8px color-mix(in srgb,var(--a2) 60%,transparent); }
+            50%{ box-shadow:0 14px 34px -6px color-mix(in srgb,var(--a2) 85%,transparent); }
+        }
+        .btn-grad:hover { transform:translateY(-2px) scale(1.03); filter:brightness(1.08); }
+        .btn-grad:active { transform:translateY(0) scale(.98); }
+        .btn-grad::after {
+            content:""; position:absolute; inset:0; z-index:-1;
+            background:linear-gradient(120deg,transparent 20%,rgba(255,255,255,.5) 50%,transparent 80%);
+            transform:translateX(-130%);
+        }
+        .btn-grad:hover::after { animation:shine .85s ease; }
+        @keyframes shine { to { transform:translateX(130%); } }
+
+        .btn-ghost {
+            background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+            cursor:pointer; transition:all .28s ease;
+        }
+        .btn-ghost:hover { border-color:var(--border-strong); transform:translateY(-2px); background:var(--surface-3); }
+
+        .pill { background:var(--surface-2); border:1px solid var(--border); color:var(--muted); }
+        .lbl { color:var(--muted); text-transform:uppercase; letter-spacing:.1em; font-weight:800; font-size:.66rem; }
+
+        /* ---- premium "Created by Salman" signature badge (highlighted on every page) ----
+           Uses a FIXED gold→amber gradient (NOT theme accents) so it always contrasts and
+           pops against the purple/cyan/white themes instead of blending in. */
+        .salman-badge {
+            position:relative; display:inline-flex; align-items:center; gap:6px;
+            padding:4px 13px 4px 9px; border-radius:999px; isolation:isolate;
+            font-size:11px; font-weight:800; letter-spacing:.04em; line-height:1;
+            color:#3a2606; white-space:nowrap; overflow:hidden;
+            background:linear-gradient(120deg,#fde68a 0%,#fbbf24 45%,#f59e0b 75%,#f97316 100%);
+            border:1px solid rgba(255,255,255,.6);
+            box-shadow:0 4px 14px -3px rgba(245,158,11,.75),
+                       0 0 0 3px rgba(251,191,36,.28),
+                       0 0 0 1px rgba(255,255,255,.5) inset;
+            animation:sigGlow 2.6s ease-in-out infinite;
+        }
+        @keyframes sigGlow {
+            0%,100%{ box-shadow:0 4px 14px -3px rgba(245,158,11,.75),0 0 0 3px rgba(251,191,36,.24),0 0 0 1px rgba(255,255,255,.5) inset; }
+            50%{ box-shadow:0 6px 20px -2px rgba(245,158,11,.95),0 0 0 6px rgba(251,191,36,.14),0 0 0 1px rgba(255,255,255,.7) inset; transform:translateY(-1px); }
+        }
+        .salman-badge .sig { font-weight:900; letter-spacing:.02em; color:#241705; }
+        .salman-badge .by { opacity:.9; font-weight:800; text-transform:uppercase; font-size:8px; letter-spacing:.14em; color:#5a3d0a; }
+        .salman-badge .spark {
+            width:13px; height:13px; flex:0 0 auto; color:#7c4a03;
+            filter:drop-shadow(0 0 2px rgba(255,255,255,.9));
+            animation:sigTwinkle 2.2s ease-in-out infinite;
+        }
+        @keyframes sigTwinkle { 0%,100%{ transform:scale(1) rotate(0); opacity:.85; } 50%{ transform:scale(1.25) rotate(18deg); opacity:1; } }
+        /* moving sheen sweep */
+        .salman-badge::after {
+            content:""; position:absolute; inset:0; z-index:-1;
+            background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.7) 50%,transparent 70%);
+            transform:translateX(-130%); animation:sigSheen 3.4s ease-in-out infinite;
+        }
+        @keyframes sigSheen { 0%,55%{ transform:translateX(-130%); } 80%,100%{ transform:translateX(130%); } }
+
+        /* style switcher segmented control */
+        .theme-switch { position:relative; }
+        .theme-switch button { color:var(--muted); position:relative; }
+        .theme-switch button:hover { color:var(--text); transform:translateY(-1px); }
+        .theme-switch button.active {
+            background:linear-gradient(135deg,var(--a1),var(--a2)); color:#fff;
+            box-shadow:0 6px 16px -6px color-mix(in srgb,var(--a2) 75%,transparent);
+        }
+        .theme-switch button svg { transition:transform .3s cubic-bezier(.2,.8,.2,1); }
+        .theme-switch button.active svg { transform:rotate(-8deg) scale(1.1); }
+
+        /* sliders */
+        input[type=range] {
+            -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:99px;
+            background:var(--track); outline:none; cursor:pointer;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance:none; appearance:none; width:18px; height:18px; border-radius:50%;
+            background:linear-gradient(135deg,var(--a1),var(--a2));
+            border:3px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.35);
+            transition:transform .2s ease,box-shadow .2s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover { transform:scale(1.3); box-shadow:0 0 0 7px color-mix(in srgb,var(--a2) 22%,transparent); }
+        input[type=range]::-moz-range-thumb {
+            width:18px; height:18px; border-radius:50%; border:3px solid #fff;
+            background:linear-gradient(135deg,var(--a1),var(--a2)); box-shadow:0 2px 8px rgba(0,0,0,.35); cursor:pointer;
+        }
+
+        /* fields */
+        .field { background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+            transition:border-color .28s ease,box-shadow .28s ease,background .3s ease; }
+        .field:focus { outline:none; border-color:var(--a2); box-shadow:0 0 0 4px color-mix(in srgb,var(--a2) 20%,transparent); }
+        select.field option { color:#0f172a; }
+
+        .drag-over { border-color:var(--a1) !important; transform:scale(1.02);
+            box-shadow:0 0 0 6px color-mix(in srgb,var(--a1) 18%,transparent) !important; }
+
+        /* animated conic ring around upload icon */
+        .ring-anim { position:relative; }
+        .ring-anim::before {
+            content:""; position:absolute; inset:-5px; border-radius:inherit; z-index:-1;
+            background:conic-gradient(from 0deg,var(--a1),var(--a2),var(--a3),var(--a1));
+            animation:spin 4s linear infinite; filter:blur(2px); opacity:.9;
+        }
+        @keyframes spin { to { transform:rotate(360deg); } }
+
+        th { text-transform:uppercase; font-size:.72rem; letter-spacing:.08em; font-weight:800; }
+        /* refined table header — subtle tinted bar with a gradient underline, not a heavy solid block */
+        .table-head { background:var(--surface-3); }
+        .table-head th { color:var(--muted); position:relative; border-bottom:2px solid transparent;
+            background-image:linear-gradient(var(--surface-3),var(--surface-3)),linear-gradient(120deg,var(--a1),var(--a2),var(--a3));
+            background-origin:border-box; background-clip:padding-box,border-box; }
+        #data-body tr { animation:rowIn .5s cubic-bezier(.2,.8,.2,1) both; }
+        @keyframes rowIn { from{opacity:0; transform:translateX(-14px);} to{opacity:1; transform:none;} }
+
+        /* ============================================================
+           LEGACY THEME OVERRIDES for JS-generated markup
+           (table rows use .bg-white + slate text; designer cards too)
+           ============================================================ */
+        body[data-theme="dark"] .bg-white { background-color:var(--surface-2) !important; border-color:var(--border) !important; color:var(--text) !important; }
+        body[data-theme="dark"] .text-slate-900, body[data-theme="dark"] .text-slate-800, body[data-theme="dark"] .text-slate-700, body[data-theme="dark"] .text-slate-600 { color:#dbeafe !important; }
+        body[data-theme="dark"] .text-slate-500, body[data-theme="dark"] .text-slate-400 { color:#8aa0c6 !important; }
+        body[data-theme="dark"] .text-blue-600 { color:#22d3ee !important; }
+        body[data-theme="dark"] .bg-slate-50, body[data-theme="dark"] .bg-slate-100 { background-color:var(--surface-3) !important; color:#dbeafe !important; }
+        body[data-theme="dark"] .border-slate-100, body[data-theme="dark"] .border-slate-200 { border-color:var(--border) !important; }
+        body[data-theme="dark"] tr.bg-white:hover > td { background-color:var(--surface-3) !important; }
+
+        /* Minimal (gradient key) — light & clean; keep slate text, indigo accent */
+        body[data-theme="gradient"] .bg-white { background:var(--surface) !important; border-color:var(--border) !important; }
+        body[data-theme="gradient"] .text-blue-600 { color:var(--a1) !important; }
+        body[data-theme="gradient"] .border-slate-100, body[data-theme="gradient"] .border-slate-200 { border-color:var(--border) !important; }
+        body[data-theme="gradient"] tr.bg-white:hover > td { background-color:var(--surface-2) !important; }
+        /* designer card buttons keep readable */
+        body[data-theme="dark"] .bg-slate-100.text-slate-700 { color:#dbeafe !important; }
+
+        /* ============================================================
+           LABEL CONTAINER — always white for pure export (do NOT theme)
+           ============================================================ */
+        .label-container {
+            width:280px; aspect-ratio:75 / 100;
+            background:white !important; display:flex; flex-direction:column;
+            align-items:center; justify-content:center; padding:20px;
+            box-shadow:0 10px 25px rgba(0,0,0,.15); overflow:hidden;
+            border-style:solid; border-color:#000000 !important; color:black !important;
+            transition:none;
+        }
+        .label-container * { color:black !important; }
+        .qr-wrapper img, .qr-wrapper canvas { width:100% !important; height:auto !important; }
+
+        /* ============================================================
+           DESIGNER — SEPARATE FULL-SCREEN "PAGE"
+           header fixed; tools + preview each scroll independently
+           ============================================================ */
+        #designer-overlay { display:none; position:fixed; inset:0; z-index:100; background:var(--designer-bg); }
+        #designer-overlay .d-shell { height:100vh; height:100dvh; display:flex; flex-direction:column; }
+        /* header must sit ABOVE the body so its dropdown menus overlay the cards
+           (otherwise the menu drops behind the preview cards and options can't be clicked) */
+        .d-header { flex:0 0 auto; position:relative; z-index:30; }
+        .d-body { flex:1 1 auto; display:flex; min-height:0; gap:0; position:relative; z-index:10; }
+        .d-tools { flex:0 0 320px; width:320px; overflow-y:auto; min-height:0; padding:12px; }
+        .d-preview { flex:1 1 auto; overflow-y:auto; min-height:0; padding:20px; }
+        .d-card-enter { opacity:0; animation:fadeUp .55s cubic-bezier(.2,.8,.2,1) forwards; }
+
+        /* compact tool block */
+        .tool { background:var(--surface-2); border:1px solid var(--border); border-radius:14px; padding:8px 11px; }
+        .tool + .tool { margin-top:7px; }
+        .tool-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+
+        /* small screens: tools become a top strip that itself scrolls; preview below */
+        @media (max-width:900px) {
+            .d-body { flex-direction:column; }
+            .d-tools { flex:0 0 auto; width:100%; max-height:42vh; }
+            .d-preview { flex:1 1 auto; }
+        }
+
+        /* ============================================================
+           APPLE THEME — scratch-built from apple.com / HIG.
+           Only applies under body[data-theme="apple"]; other themes untouched.
+           Core logic/markup unchanged — pure re-skin.
+           ============================================================ */
+        body[data-theme="apple"] {
+            font-family:var(--apple-font);
+            letter-spacing:-.022em;
+            background:#fbfbfd;
+        }
+        /* kill the animated aurora blobs + particles — Apple pages are calm & static */
+        body[data-theme="apple"]::before,
+        body[data-theme="apple"]::after,
+        body[data-theme="apple"] .aurora-3 { display:none !important; }
+        body[data-theme="apple"] #particle-canvas { display:none !important; }
+
+        /* typography: SF everywhere, tight tracking on headings, no gradient text */
+        body[data-theme="apple"] h1,
+        body[data-theme="apple"] h2,
+        body[data-theme="apple"] h3 { letter-spacing:-.015em; font-weight:600; }
+        body[data-theme="apple"] .grad-text {
+            background:none !important; -webkit-text-fill-color:currentColor; color:var(--heading) !important;
+            animation:none !important; font-weight:600; letter-spacing:-.015em;
+        }
+        body[data-theme="apple"] .lbl {
+            text-transform:uppercase; letter-spacing:.06em; font-weight:600;
+            color:var(--muted); font-size:.64rem;
+        }
+
+        /* nav: apple.com frosted material bar, hairline, calm */
+        body[data-theme="apple"] nav.surface {
+            background:rgba(251,251,253,.72) !important;
+            backdrop-filter:saturate(180%) blur(20px); -webkit-backdrop-filter:saturate(180%) blur(20px);
+            border:1px solid rgba(0,0,0,.10) !important;
+            box-shadow:none !important;
+            border-radius:18px;
+        }
+
+        /* surfaces: white cards, hairline border, soft low shadow, no glow ring/edge */
+        body[data-theme="apple"] .surface {
+            background:#ffffff; border:1px solid var(--border);
+            box-shadow:0 4px 16px rgba(0,0,0,.06); backdrop-filter:none; -webkit-backdrop-filter:none;
+            border-radius:18px;
+        }
+        body[data-theme="apple"] .edge-glow::before { display:none !important; }
+        body[data-theme="apple"] .lift:hover {
+            transform:translateY(-3px); border-color:var(--border);
+            box-shadow:0 12px 28px rgba(0,0,0,.10);
+        }
+
+        /* primary button: solid system-blue pill, regular weight, subtle press — no glow/shine/float */
+        body[data-theme="apple"] .btn-grad {
+            background:#0071e3 !important; color:#fff; border-radius:980px;
+            box-shadow:none !important; animation:none !important;
+            font-weight:400; letter-spacing:-.022em;
+            transition:background-color .18s var(--ease,ease),transform .12s ease;
+        }
+        body[data-theme="apple"] .btn-grad:hover { background:#0077ed !important; transform:none; filter:none; }
+        body[data-theme="apple"] .btn-grad:active { background:#006edb !important; transform:scale(.98); }
+        body[data-theme="apple"] .btn-grad::after { display:none !important; }
+        body[data-theme="apple"] .btn-grad.floaty,
+        body[data-theme="apple"] .floaty { animation:none !important; }
+        /* ghost/secondary: tonal blue */
+        body[data-theme="apple"] .btn-ghost {
+            background:rgba(0,113,227,.08); border:none; color:#0071e3; border-radius:980px; font-weight:400;
+        }
+        body[data-theme="apple"] .btn-ghost:hover { background:rgba(0,113,227,.15); transform:none; }
+
+        /* "by Salman" — Apple would NOT use a gold sticker. Clean tonal blue capsule. */
+        body[data-theme="apple"] .salman-badge {
+            background:rgba(0,113,227,.1) !important; color:#0071e3 !important;
+            border:none !important; box-shadow:none !important; animation:none !important;
+            font-weight:600; letter-spacing:-.01em; padding:4px 12px 4px 9px;
+        }
+        body[data-theme="apple"] .salman-badge::after { display:none !important; }
+        body[data-theme="apple"] .salman-badge .spark { color:#0071e3; filter:none; animation:none; }
+        body[data-theme="apple"] .salman-badge .by { color:#0071e3; opacity:.7; }
+        body[data-theme="apple"] .salman-badge .sig { color:#0071e3; }
+
+        /* style-switcher active pill: solid blue, no gradient */
+        body[data-theme="apple"] .theme-switch { background:rgba(120,120,128,.12); border:none; }
+        body[data-theme="apple"] .theme-switch button.active {
+            background:#fff; color:#0071e3;
+            box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);
+        }
+        body[data-theme="apple"] .theme-switch button.active svg { transform:none; }
+
+        /* drop zone: calm hairline, subtle system-gray fill */
+        body[data-theme="apple"] #drop-zone {
+            border:2px dashed var(--border) !important; background:#f5f5f7 !important; border-radius:16px;
+        }
+        body[data-theme="apple"] #drop-zone .ring-anim::before { display:none !important; }
+        body[data-theme="apple"] #drop-zone .btn-grad { border-radius:16px; }
+        body[data-theme="apple"] .drag-over {
+            border-color:#0071e3 !important; transform:none;
+            box-shadow:0 0 0 4px rgba(0,113,227,.15) !important;
+        }
+
+        /* table: horizontal hairlines only, muted header, no colored bar/underline */
+        body[data-theme="apple"] .table-head { background:transparent; }
+        body[data-theme="apple"] .table-head th {
+            background-image:none; border-bottom:1px solid var(--border);
+            color:var(--muted); text-transform:uppercase; letter-spacing:.04em; font-weight:600; font-size:.7rem;
+        }
+        body[data-theme="apple"] .text-blue-600 { color:#0071e3 !important; }
+        body[data-theme="apple"] #record-count { background:rgba(0,113,227,.1) !important; color:#0071e3 !important; }
+        body[data-theme="apple"] #data-body tr { animation:none; }
+        body[data-theme="apple"] .table-head span[style*="box-shadow"] { box-shadow:none !important; }
+
+        /* iOS sliders: thin gray track, white circular thumb w/ soft shadow, blue is via thumb only */
+        body[data-theme="apple"] input[type=range] { height:4px; background:rgba(120,120,128,.2); }
+        body[data-theme="apple"] input[type=range]::-webkit-slider-thumb {
+            width:22px; height:22px; background:#fff; border:none;
+            box-shadow:0 3px 8px rgba(0,0,0,.15),0 0 0 .5px rgba(0,0,0,.06);
+        }
+        body[data-theme="apple"] input[type=range]::-webkit-slider-thumb:hover {
+            transform:none; box-shadow:0 4px 12px rgba(0,0,0,.2),0 0 0 .5px rgba(0,0,0,.06);
+        }
+        body[data-theme="apple"] input[type=range]::-moz-range-thumb {
+            width:22px; height:22px; background:#fff; border:none; box-shadow:0 3px 8px rgba(0,0,0,.15);
+        }
+
+        /* segmented controls (orientation / EC): iOS look — white selected pill, no gradient */
+        body[data-theme="apple"] .orient-switch,
+        body[data-theme="apple"] .ec-switch { background:rgba(120,120,128,.12) !important; border:none !important; }
+        body[data-theme="apple"] .orient-btn.active-orient,
+        body[data-theme="apple"] .ec-btn.active-ec {
+            background:#fff !important; color:#1d1d1f !important;
+            box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04) !important;
+            transform:none;
+        }
+        body[data-theme="apple"] .orient-btn, body[data-theme="apple"] .ec-btn { text-transform:none; letter-spacing:-.01em; }
+
+        /* fields, dropdowns, fx buttons: 12px radius, hairline, blue focus ring */
+        body[data-theme="apple"] .field { background:#fff; border:1px solid var(--border); border-radius:12px; }
+        body[data-theme="apple"] .field:focus,
+        body[data-theme="apple"] .dd.open .dd-btn {
+            border-color:#0071e3; box-shadow:0 0 0 4px rgba(0,113,227,.25);
+        }
+        body[data-theme="apple"] .dd-menu { border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.12); background:#fff; backdrop-filter:none; -webkit-backdrop-filter:none; }
+        body[data-theme="apple"] .dd-opt.sel { background:#0071e3; color:#fff; }
+        body[data-theme="apple"] .dd-opt:hover { background:rgba(0,113,227,.08); color:#0071e3; transform:none; }
+        body[data-theme="apple"] .fx-btn.on { background:#0071e3; box-shadow:none; }
+        body[data-theme="apple"] .tool { border-radius:12px; }
+
+        /* checkbox / scrollbar / selection accents */
+        body[data-theme="apple"] input[type=checkbox] { accent-color:#0071e3 !important; }
+        body[data-theme="apple"] ::-webkit-scrollbar-thumb { background:rgba(120,120,128,.4); }
+        body[data-theme="apple"] ::-webkit-scrollbar-thumb:hover { background:rgba(120,120,128,.6); }
+        body[data-theme="apple"] ::selection { background:rgba(0,113,227,.22); color:#1d1d1f; }
+
+        /* designer preview cards: clean white, hairline, soft shadow (labels stay pure B/W) */
+        body[data-theme="apple"] .d-card-enter,
+        body[data-theme="apple"] #designer-preview-grid > div {
+            box-shadow:0 4px 16px rgba(0,0,0,.06) !important;
+        }
+
+        /* ============================================================
+           FOLDER-MODE TOGGLE — premium iOS-style pill switch
+           ============================================================ */
+        .folder-toggle {
+            display:flex; align-items:center; gap:8px; cursor:pointer;
+            -webkit-user-select:none; user-select:none;
+        }
+        .folder-toggle .ft-label {
+            font-size:.7rem; font-weight:800; letter-spacing:.03em;
+            color:var(--muted); transition:color .3s ease; white-space:nowrap;
+        }
+        .folder-toggle:hover .ft-label { color:var(--text); }
+        .ft-track {
+            position:relative; width:40px; height:22px; border-radius:99px;
+            background:var(--track); border:1.5px solid var(--border);
+            transition:background .35s cubic-bezier(.2,.8,.2,1), border-color .35s ease, box-shadow .35s ease;
+        }
+        .ft-track::after {
+            content:""; position:absolute; top:2px; left:2px;
+            width:16px; height:16px; border-radius:50%;
+            background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.22);
+            transition:transform .35s cubic-bezier(.34,1.56,.64,1), box-shadow .35s ease;
+        }
+        .folder-toggle input { display:none; }
+        .folder-toggle input:checked + .ft-track {
+            background:linear-gradient(120deg,var(--a1),var(--a2));
+            border-color:transparent;
+            box-shadow:0 0 12px -2px color-mix(in srgb,var(--a2) 60%,transparent);
+        }
+        .folder-toggle input:checked + .ft-track::after {
+            transform:translateX(18px);
+            box-shadow:0 2px 8px rgba(0,0,0,.3);
+        }
+        /* icon inside the thumb — folder vs flat */
+        .ft-track .ft-ico {
+            position:absolute; top:50%; left:2px; width:16px; height:16px;
+            transform:translateY(-50%); display:flex; align-items:center; justify-content:center;
+            transition:transform .35s cubic-bezier(.34,1.56,.64,1), opacity .25s ease;
+            pointer-events:none; z-index:1;
+        }
+        .ft-track .ft-ico svg { width:10px; height:10px; color:var(--muted); transition:color .3s ease; }
+        .folder-toggle input:checked + .ft-track .ft-ico {
+            transform:translateY(-50%) translateX(18px);
+        }
+        .folder-toggle input:checked + .ft-track .ft-ico svg { color:var(--a1); }
+        /* apple theme override */
+        body[data-theme="apple"] .ft-track { border:1.5px solid var(--border); background:rgba(120,120,128,.16); }
+        body[data-theme="apple"] .folder-toggle input:checked + .ft-track {
+            background:#0071e3; box-shadow:none; border-color:transparent;
+        }
+
+        /* ============ PRINT SUPPORT (exact size, no shift) ============ */
+        #print-area { display:none; }
+        @media print {
+            body > *:not(#print-area) { display:none !important; }
+            #print-area { display:block !important; margin:0 !important; padding:0 !important; }
+            body { background:#fff !important; margin:0 !important; padding:0 !important; }
+            body::before, body::after, .aurora-3 { display:none !important; }
+            .print-label { page-break-after:always; break-after:page; break-inside:avoid; width:100%; height:100%; box-sizing:border-box; overflow:hidden; }
+            .print-label:last-child { page-break-after:auto; break-after:auto; }
+            .print-label img { display:block; margin:0; }
+            #print-area.a4-grid { display:flex !important; flex-wrap:wrap; align-content:flex-start; gap:4mm !important; padding:0 !important; margin:0 !important; }
+            #print-area.a4-grid .print-label { width:auto !important; height:auto !important; page-break-after:auto !important; break-after:auto !important; break-inside:avoid !important; overflow:hidden; }
+            * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+        }
+    </style>
+<link rel="stylesheet" href="premium.css">
+</head>
+<body data-theme="light" class="min-h-screen font-sans">
+    <div class="aurora-3"></div>
+    <canvas id="particle-canvas"></canvas>
+
+    <!-- ============================ NAVBAR ============================ -->
+<nav class="app-nav" aria-label="Main navigation">
+ <a class="brand" href="#workspace"><span class="railway-emblem"><img src="railway-logo.webp" alt="Indian Railways" width="56" height="56"></span><span><strong>FE QR<span class="brand-accent">Print</span> <small>PRO</small></strong><em>INDIAN RAILWAYS · NORTH CENTRAL RAILWAY</em></span></a>
+ <div class="nav-center"><span class="live-dot"></span><span>WORKSPACE <b>01</b></span></div>
+ <div class="nav-actions"><button type="button" class="ui-btn command-trigger" onclick='uiCommand()' title='Quick actions (Ctrl+K)'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V5a2 2 0 1 0-2 2h10a2 2 0 1 0-2-2v14a2 2 0 1 0 2-2H7a2 2 0 1 0 2 2V7Z"/></svg><span>Quick actions</span></button><div class="theme-switch mode-switch" aria-label="Appearance"><button type="button" class="ui-btn" data-t='light' onclick="uiTheme('light',this)" aria-label='Light mode'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Light</span></button><button type="button" class="ui-btn" data-t='dark' onclick="uiTheme('dark',this)" aria-label='Dark mode'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2 9 9 0 1 0 20.8 14.2Z"/></svg><span>Dark</span></button></div><div class="theme-menu-wrap"><button type="button" class="ui-btn icon-btn" id='palette-trigger' aria-label='More themes' aria-expanded='false' title='More themes'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 1.6 1.6 0 0 1 1-2.9h2A4 4 0 0 0 21 10c0-4-4-7-9-7Z"/><path d="M7 10h.01M10 6.5h.01M15 7h.01M6.5 15h.01" stroke-width="3"/></svg><span></span></button><div id="palette-menu" class="palette-menu" hidden><small>STUDIO COLLECTION</small></div></div><button type="button" class="ui-btn icon-btn" onclick='uiResetWorkspace()' aria-label='Reset workspace' title='Reset workspace'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 12V5m0 7h7"/></svg><span></span></button></div>
+ <select id="theme-selector" class="hidden"><option value="light">Pearl Titanium</option><option value="dark">Aurora Obsidian</option><option value="royal">Royal Noir</option><option value="nebula">Nebula Fusion</option><option value="emerald">Emerald Luxe</option><option value="gradient">Minimal</option><option value="apple">Apple</option></select>
+ </nav>
+<main id="workspace" class="workspace">
+ <aside class="workspace-rail" aria-label="Workspace sections"><div class="rail-top"><span class="rail-caption">STUDIO</span><button type="button" class="rail-btn active" onclick="document.getElementById('workspace').scrollIntoView({behavior:'smooth'})" aria-current='page'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M3 12h18"/></svg><span>Scanner</span></button><button type="button" class="rail-btn" onclick='openDesigner()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12m4-5 2 2 4-4"/></svg><span>Designer</span></button><button type="button" class="rail-btn" onclick="document.getElementById('records-panel').scrollIntoView({behavior:'smooth'})"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg><span>Records</span></button></div><div class="rail-bottom"><button type="button" class="rail-btn" onclick='uiCommand()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V5a2 2 0 1 0-2 2h10a2 2 0 1 0-2-2v14a2 2 0 1 0 2-2H7a2 2 0 1 0 2 2V7Z"/></svg><span>Actions</span></button><span class="rail-divider"></span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg><small>LOCAL</small></div></aside>
+ <div class="workspace-content"><div class="workspace-intro"><div><div class="eyebrow"><span class="live-dot"></span> QR INTELLIGENCE / WORKSPACE</div><h1>Make every <span>code count.</span></h1><p>Scan, organize and create precision-ready fire extinguisher labels.</p></div><div class="intro-actions"><button type="button" class="ui-btn primary" onclick='openDesigner()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 9v12m4-5 2 2 4-4"/></svg><span>Label Designer</span></button><span>SCAN → DESIGN → PRINT</span></div></div>
+ <div class="bento"><section class="import-panel ui-surface"><div class="panel-top"><span class="section-index">01 <i></i> IMPORT</span><span class="format-chip"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg> LOCAL PROCESSING</span></div><div class="import-inner"><div class="import-copy"><h2>Bring your QR<br>files to life.</h2><p>Import images or PDF documents. QR data is decoded right here in your browser.</p><div class="format-tags"><span>PNG</span><span>JPG</span><span>PDF</span></div></div><label for="file-input" id="drop-zone" class="drop-orbit" tabindex="0" role="button" aria-label="Import QR files"><input type="file" id="file-input" multiple accept="image/*,application/pdf" class="hidden"><div class="orbit-art"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div><div class="orb-core"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M3 12h18"/></svg><span class="scan-beam"></span></div><b class="orb-star star-a">✦</b><b class="orb-star star-b">✧</b><b class="orb-star star-c">✦</b></div><strong>Drop files here</strong><span class="browse-pill"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17H5a4 4 0 0 1-.4-8A7 7 0 0 1 18 8a4.5 4.5 0 0 1 1 9h-2M12 20V10m-4 4 4-4 4 4"/></svg> Browse files <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></span></label></div><div class="import-status"><div class="status-text"><span id="scan-indicator" class="live-dot"></span><span id="scan-message" role="status" aria-live="polite">Ready to scan</span></div><span id="scan-detail">Multi-file import</span><div class="scan-progress" id="scan-progress" hidden><i></i></div></div></section>
+ <section class="insight-panel ui-surface"><div class="panel-top"><span class="section-index">02 <i></i> SESSION</span><span class="mini-tag">LIVE</span></div><h2>At a glance</h2><p>Real-time workspace activity</p><div class="metrics"><div class="metric metric-files"><div class="metric-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v6h5M8 13h8m-8 4h8"/></svg></div><span class="metric-kicker">01 / IMPORT</span><strong id="stat-files">00</strong><span>Files imported</span></div><div class="metric metric-records"><div class="metric-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></div><span class="metric-kicker">02 / DECODE</span><strong id="stat-records">00</strong><span>QR records</span></div><div class="metric metric-duplicates"><div class="metric-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg></div><span class="metric-kicker">03 / REVIEW</span><strong id="stat-duplicates">00</strong><span>Duplicate codes</span></div></div></section></div>
+ <section id="records-panel" class="records-panel ui-surface"><div class="records-header"><div><span class="section-index">03 <i></i> DATA LIBRARY</span><h2>Scanned records <span id="record-count"></span></h2><p>Review and manage decoded QR entries.</p></div><div class="records-actions"><label class="record-search"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="record-search" type="search" placeholder="Search records" aria-label="Search records"></label>        <div id="actions" class="hidden mb-5 flex justify-end">
+            <button id="export-excel" class="btn-grad px-6 py-3 rounded-xl font-bold flex items-center gap-2 text-sm" style="--a1:#10b981; --a2:#059669;">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                Export Excel
+            </button>
+        </div>
+
+</div></div><div class="record-table">            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="table-head">
+                            <th class="p-4 md:p-5 tracking-wider">Sr No</th>
+                            <th class="p-4 md:p-5 tracking-wider">CODE</th>
+                            <th class="p-4 md:p-5 tracking-wider">FE_No</th>
+                            <th class="p-4 md:p-5 tracking-wider">Depot</th>
+                            <th class="p-4 md:p-5 tracking-wider">Caption</th>
+                            <th class="p-4 md:p-5 tracking-wider">Link</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-body" class="divide-y" style="border-color:var(--border)"></tbody>
+                </table>
+            </div>
+</div><div id="records-empty" class="empty-state"><div class="empty-icon"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5m-18 4 9 5 9-5"/></svg><i></i></div><strong id="empty-title">Your workspace is ready.</strong><p id="empty-description">Import QR files to populate this collection.</p></div></section>
+ <footer class="app-footer"><span><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4 3 7 8 9 5-2 8-5 8-9V6l-8-3Z"/><path d="m8 12 3 3 5-6"/></svg> On-device processing · No cloud uploads</span></footer></div></main>
+ <dialog id="command-dialog" class="command-dialog"><div class="command-head"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7V5a2 2 0 1 0-2 2h10a2 2 0 1 0-2-2v14a2 2 0 1 0 2-2H7a2 2 0 1 0 2 2V7Z"/></svg><input id="command-search" placeholder="Find an action…" aria-label="Find an action"><button type="button" class="ui-btn icon-btn" onclick="document.getElementById('command-dialog').close()" aria-label="Close"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div id="command-list"></div><div class="command-foot">ESC to close · CTRL / ⌘ + K to open</div></dialog>
+ <div id="ui-toast" role="status" aria-live="polite"></div>
+    <!-- ============================ DESIGNER (separate full-screen page) ============================ -->
+    <div id="designer-overlay">
+        <div class="d-shell">
+            <!-- fixed header -->
+            <div class="d-header surface flex flex-wrap justify-between items-center gap-3 px-5 md:px-7 py-3.5" style="border-radius:0; border-left:0; border-right:0; border-top:0;">
+                <div class="flex items-center gap-3">
+                    <span class="railway-emblem"><img src="railway-logo.webp" alt="Indian Railways" width="56" height="56"></span>
+                    <div>
+                        <h2 class="text-lg md:text-xl font-extrabold grad-text leading-tight">Label Designer</h2>
+                        <p class="text-[11px] font-medium flex items-center gap-2" style="color:var(--muted)">
+                            <span>Live preview · exact-size export &amp; print</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2 items-center designer-actions"><div class="theme-switch mode-switch" aria-label="Appearance"><button type="button" class="ui-btn" data-t='light' onclick="uiTheme('light',this)" aria-label='Light mode'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg><span>Light</span></button><button type="button" class="ui-btn" data-t='dark' onclick="uiTheme('dark',this)" aria-label='Dark mode'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2 9 9 0 1 0 20.8 14.2Z"/></svg><span>Dark</span></button></div>
+                    <button type="button" id="configuration-trigger" class="ui-btn" aria-haspopup="dialog" title="Import, export or reset configuration"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M5.6 18.4 7 17m10-10 1.4-1.4"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/></svg><span>Configuration</span></button>
+                    <div class="dd" data-dd="bulk-format" style="min-width:132px">
+                        <div class="dd-btn field rounded-xl px-3 py-2 font-bold text-xs">
+                            <span class="dd-label">ZIP (PNG)</span>
+                            <svg class="dd-chev h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                        <div class="dd-menu">
+                            <div class="dd-opt sel" data-val="png">ZIP (PNG)</div>
+                            <div class="dd-opt" data-val="jpg">ZIP (JPG)</div>
+                            <div class="dd-opt" data-val="svg">ZIP (SVG)</div>
+                            <div class="dd-opt" data-val="pdf-single">PDF (1 label / page)</div>
+                            <div class="dd-opt" data-val="pdf-a4">PDF (A4 grid sheet)</div>
+                        </div>
+                        <select id="bulk-format" class="hidden">
+                            <option value="png">ZIP (PNG)</option>
+                            <option value="jpg">ZIP (JPG)</option>
+                            <option value="svg">ZIP (SVG)</option>
+                            <option value="pdf-single">PDF (1 label / page)</option>
+                            <option value="pdf-a4">PDF (A4 grid sheet)</option>
+                        </select>
+                    </div>
+                    <label class="folder-toggle" title="OFF = all labels flat in ZIP · ON = each label in its own subfolder">
+                        <span class="ft-label">Folders</span>
+                        <input type="checkbox" id="folder-mode-toggle">
+                        <span class="ft-track">
+                            <span class="ft-ico">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+                            </span>
+                        </span>
+                    </label>
+                    <button onclick="downloadAllZip()" class="btn-grad px-5 py-2.5 rounded-xl font-bold text-xs">Export All</button>
+                    <div class="dd" data-dd="print-mode" style="min-width:118px">
+                        <div class="dd-btn field rounded-xl px-3 py-2 font-bold text-xs">
+                            <span class="dd-label">Print: 1/page</span>
+                            <svg class="dd-chev h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                        </div>
+                        <div class="dd-menu">
+                            <div class="dd-opt sel" data-val="single">Print: 1/page</div>
+                            <div class="dd-opt" data-val="a4">Print: A4 grid</div>
+                        </div>
+                        <select id="print-mode" class="hidden">
+                            <option value="single">Print: 1/page</option>
+                            <option value="a4">Print: A4 grid</option>
+                        </select>
+                    </div>
+                    <button onclick="printLabels(document.getElementById('print-mode').value)" class="btn-grad px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5" style="--a1:#475569; --a2:#0f172a;">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/></svg>Print
+                    </button>
+                    <button onclick="closeDesigner()" class="btn-ghost px-4 py-2.5 rounded-xl font-bold text-xs flex items-center gap-1.5 text-red-500 hover:text-red-600">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>Close
+                    </button>
+                </div>
+            </div>
+
+            <!-- body: tools (left, own scroll) + preview (right, own scroll) -->
+            <div class="d-body">
+                <aside class="d-tools">
+                    <div class="flex items-center gap-2 mb-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" style="color:var(--a2)" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg>
+                        <span class="lbl" style="font-size:.72rem">Settings</span>
+                    </div>
+
+                    <!-- Dimensions -->
+                    <div class="tool">
+                        <label class="block lbl mb-1.5">Output Dimensions</label>
+                        <div class="flex gap-2 mb-2 items-end">
+                            <div class="flex-1">
+                                <label class="text-[9px] font-bold" style="color:var(--muted)">WIDTH</label>
+                                <input type="number" id="dim-width" value="75" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                            </div>
+                            <span class="font-bold pb-2" style="color:var(--muted)">×</span>
+                            <div class="flex-1">
+                                <label class="text-[9px] font-bold" style="color:var(--muted)">HEIGHT</label>
+                                <input type="number" id="dim-height" value="100" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                            </div>
+                            <div class="w-16">
+                                <label class="text-[9px] font-bold" style="color:var(--muted)">UNIT</label>
+                                <div class="dd" data-dd="dim-unit">
+                                    <div class="dd-btn field rounded-lg px-2 py-1.5 text-sm font-bold">
+                                        <span class="dd-label">mm</span>
+                                        <svg class="dd-chev h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                                    </div>
+                                    <div class="dd-menu">
+                                        <div class="dd-opt" data-val="px">px</div>
+                                        <div class="dd-opt" data-val="cm">cm</div>
+                                        <div class="dd-opt sel" data-val="mm">mm</div>
+                                        <div class="dd-opt" data-val="in">in</div>
+                                    </div>
+                                    <select id="dim-unit" class="hidden">
+                                        <option value="px">px</option>
+                                        <option value="cm">cm</option>
+                                        <option value="mm" selected>mm</option>
+                                        <option value="in">in</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- orientation toggle -->
+                        <div class="orient-switch mb-1.5" style="background:var(--surface-3); border:1px solid var(--border)">
+                            <button type="button" id="orient-portrait" class="orient-btn active-orient" onclick="setOrientation('portrait')">
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="18" rx="2"/></svg>
+                                Vertical
+                            </button>
+                            <button type="button" id="orient-landscape" class="orient-btn" onclick="setOrientation('landscape')">
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="2"/></svg>
+                                Horizontal
+                            </button>
+                        </div>
+                        <label for="aspect-lock" class="flex items-center justify-between rounded-lg px-2.5 py-1.5 cursor-pointer" style="background:var(--surface-3); border:1px solid var(--border)">
+                            <span class="text-xs font-bold flex items-center gap-1.5" style="color:var(--text)">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" style="color:var(--a2)" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                Lock Aspect Ratio
+                            </span>
+                            <input type="checkbox" id="aspect-lock" checked class="w-4 h-4 cursor-pointer" style="accent-color:var(--a2)">
+                        </label>
+
+                        <!-- Uniform page margin is TOTAL reduction on each axis, not per-edge padding.
+                             Manual mode specifies each physical edge independently. -->
+                        <div class="mt-2" style="border-top:1px dashed var(--border); padding-top:.6rem">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="lbl">Page Margin (<span id="margin-unit-label">mm</span>)</label>
+                                <label class="flex items-center gap-1 cursor-pointer" style="font-size:.65rem; font-weight:700; color:var(--muted)">
+                                    <input type="checkbox" id="margin-lock-toggle" checked class="w-3.5 h-3.5 cursor-pointer" style="accent-color:var(--a2)">
+                                    Uniform total
+                                </label>
+                            </div>
+                            <div id="margin-uni-row">
+                                <input type="number" id="margin-uni" value="0" step="0.5" min="0" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                            </div>
+                            <div id="margin-manual-rows" style="display:none" class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="text-[9px] font-bold" style="color:var(--muted)">TOP</label>
+                                    <input type="number" id="margin-top" value="0" step="0.5" min="0" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                                </div>
+                                <div>
+                                    <label class="text-[9px] font-bold" style="color:var(--muted)">RIGHT</label>
+                                    <input type="number" id="margin-right" value="0" step="0.5" min="0" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                                </div>
+                                <div>
+                                    <label class="text-[9px] font-bold" style="color:var(--muted)">BOTTOM</label>
+                                    <input type="number" id="margin-bottom" value="0" step="0.5" min="0" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                                </div>
+                                <div>
+                                    <label class="text-[9px] font-bold" style="color:var(--muted)">LEFT</label>
+                                    <input type="number" id="margin-left" value="0" step="0.5" min="0" class="field w-full rounded-lg p-1.5 text-sm font-bold">
+                                </div>
+                            </div>
+                            <p id="margin-help" class="odd-split-help" style="margin-top:6px" aria-live="polite"></p>
+                        </div>
+
+                        <!-- 2 QR per sticker toggle -->
+                        <label class="folder-toggle mt-1.5" style="justify-content:space-between; width:100%" title="ON = same sticker size, 2 QR side-by-side/stacked (saves sticker material). OFF = ek sticker, ek QR, jaisa abhi chal raha hai.">
+                            <span class="ft-label" style="font-size:.72rem">2 QR / Sticker</span>
+                            <input type="checkbox" id="twoup-toggle" checked>
+                            <span class="ft-track">
+                                <span class="ft-ico">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="18" rx="1.5"/></svg>
+                                </span>
+                            </span>
+                        </label>
+
+                        <!-- split axis (only shown when 2-up is ON) -->
+                        <div id="twoup-split-row" class="flex items-center justify-between rounded-lg px-2.5 py-1.5 mt-1.5" style="display:none; background:var(--surface-3); border:1px solid var(--border)">
+                            <span class="text-xs font-bold" style="color:var(--text)">Split By</span>
+                            <div class="dd" data-dd="split-axis" style="min-width:96px">
+                                <div class="dd-btn field rounded-lg px-2 py-1.5 text-xs font-bold">
+                                    <span class="dd-label">Auto</span>
+                                    <svg class="dd-chev h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                                </div>
+                                <div class="dd-menu">
+                                    <div class="dd-opt sel" data-val="auto">Auto (longer side)</div>
+                                    <div class="dd-opt" data-val="width">Width</div>
+                                    <div class="dd-opt" data-val="height">Height</div>
+                                </div>
+                                <select id="split-axis" class="hidden">
+                                    <option value="auto" selected>Auto (longer side)</option>
+                                    <option value="width">Width</option>
+                                    <option value="height">Height</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- gap between the 2 stickers (only relevant when 2-up is ON) -->
+                        <div id="twoup-gap-row" class="rounded-lg px-2.5 py-1.5 mt-1.5" style="display:none; background:var(--surface-3); border:1px solid var(--border)">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold" style="color:var(--text)">Gap Between 2</span>
+                                <span class="text-xs font-bold" id="twoup-gap-val" style="color:var(--a2)">0</span>
+                            </div>
+                            <input type="range" id="twoup-gap-slider" min="0" max="20" step="0.5" value="0" class="w-full mt-1">
+                        </div>
+
+                        <!-- odd leftover row (when the count is odd): by default it ALSO
+                             splits, same as every other sticker, just with the other half
+                             left blank. Turning this OFF keeps it as one normal full-size
+                             single sticker instead (the old behaviour). -->
+                        <label class="folder-toggle mt-1.5" id="twoup-odd-row" style="display:none; justify-content:space-between; width:100%" title="ON = agar rows odd hain to last akela bhi 2-up jaisa hi split hoga (ek side blank). OFF = last akela full-size single sticker banega.">
+                            <span class="ft-label" style="font-size:.72rem">Split Odd One Too</span>
+                            <input type="checkbox" id="twoup-odd-toggle" aria-describedby="odd-split-help" checked>
+                            <span class="ft-track">
+                                <span class="ft-ico">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="8" height="18" rx="1.5"/><rect x="13" y="3" width="8" height="18" rx="1.5" stroke-dasharray="3 3"/></svg>
+                                </span>
+                            </span>
+                        </label>
+
+                        <p id="odd-split-help" class="odd-split-help" aria-live="polite"></p>
+                        <!-- break caption into 2 lines (independent of 2-up) -->
+                        <label class="folder-toggle mt-1.5" style="justify-content:space-between; width:100%" title="ON = caption 2 lines me break hogi (jagah bachane ke liye). OFF = ek hi line me, jaisa abhi hai.">
+                            <span class="ft-label" style="font-size:.72rem">Break Caption (2 lines)</span>
+                            <input type="checkbox" id="break-caption-toggle">
+                            <span class="ft-track">
+                                <span class="ft-ico">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h10M4 17h7"/></svg>
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <!-- QR size + Vertical position -->
+                    <div class="tool tool-grid">
+                        <div>
+                            <div class="flex justify-between mb-1.5"><span class="lbl">QR Size</span><span id="qr-size-val" class="grad-text font-extrabold text-xs">140px</span></div>
+                            <input type="range" id="qr-size-slider" min="50" max="250" value="140">
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Vert. Pos</span><span id="vpos-val" class="grad-text font-extrabold text-xs">0px</span></div>
+                            <input type="range" id="vpos-slider" min="-120" max="120" value="0">
+                        </div>
+                        <div class="col-span-2">
+                            <div class="flex justify-between items-center mb-1"><span class="lbl">QR Error Correction</span><span id="ec-val" class="font-bold text-[10px]" style="color:var(--muted)">L · ~7% recovery</span></div>
+                            <div class="ec-switch" style="background:var(--surface-3); border:1px solid var(--border)">
+                                <button type="button" class="ec-btn active-ec" data-ec="L" onclick="setErrorCorrection('L')" title="Low — ~7% damage recovery">L</button>
+                                <button type="button" class="ec-btn" data-ec="M" onclick="setErrorCorrection('M')" title="Medium — ~15% damage recovery">M</button>
+                                <button type="button" class="ec-btn" data-ec="Q" onclick="setErrorCorrection('Q')" title="Quartile — ~25% damage recovery">Q</button>
+                                <button type="button" class="ec-btn" data-ec="H" onclick="setErrorCorrection('H')" title="High — ~30% damage recovery">H</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Border -->
+                    <div class="tool tool-grid">
+                        <div>
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Border W</span><span id="bw-val" class="font-bold text-xs" style="color:var(--muted)">2px</span></div>
+                            <input type="range" id="border-width" min="0" max="20" value="2">
+                        </div>
+                        <div>
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Radius</span><span id="br-val" class="font-bold text-xs" style="color:var(--muted)">15px</span></div>
+                            <input type="range" id="border-radius" min="0" max="100" value="15">
+                        </div>
+                        <div class="col-span-2">
+                            <label class="folder-toggle" style="justify-content:flex-end">
+                                <span class="ft-label">Uniform Inset</span>
+                                <input type="checkbox" id="inset-uniform-toggle" checked>
+                                <span class="ft-track">
+                                    <span class="ft-ico">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                    </span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-span-2" id="inset-uniform-row">
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Inset</span><span id="biu-val" class="grad-text font-extrabold text-xs">0px</span></div>
+                            <input type="range" id="border-inset-uni" min="0" max="40" value="0">
+                        </div>
+                        <div id="inset-v-row" style="display:none">
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Inset ↕</span><span id="biv-val" class="grad-text font-extrabold text-xs">0px</span></div>
+                            <input type="range" id="border-inset-v" min="0" max="40" value="0">
+                        </div>
+                        <div id="inset-h-row" style="display:none">
+                            <div class="flex justify-between mb-1.5"><span class="lbl">Inset ↔</span><span id="bih-val" class="grad-text font-extrabold text-xs">0px</span></div>
+                            <input type="range" id="border-inset-h" min="0" max="40" value="0">
+                        </div>
+                    </div>
+
+                    <!-- CODE typography -->
+                    <div class="tool">
+                        <div class="tool-grid mb-1.5">
+                            <div>
+                                <div class="lbl mb-1">CODE Size</div>
+                                <input type="range" id="code-size" min="10" max="100" value="32">
+                            </div>
+                            <div>
+                                <div class="lbl mb-1">CODE Gap</div>
+                                <input type="range" id="gap-qr-code" min="-80" max="100" value="20">
+                            </div>
+                        </div>
+                        <div class="font-row">
+                            <div class="dd font-dd" data-dd="code-font">
+                                <div class="dd-btn field rounded-lg font-bold">
+                                    <span class="dd-label">Arial</span>
+                                    <svg class="dd-chev h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                                </div>
+                                <div class="dd-menu font-menu"></div>
+                                <select id="code-font" class="hidden"></select>
+                            </div>
+                            <div class="fx-group">
+                                <button type="button" class="fx-btn" data-fx="bold" data-target="code" title="Bold"><span class="fx-b">B</span></button>
+                                <button type="button" class="fx-btn" data-fx="italic" data-target="code" title="Italic"><span class="fx-i">I</span></button>
+                                <button type="button" class="fx-btn" data-fx="underline" data-target="code" title="Underline"><span class="fx-u">U</span></button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Caption typography -->
+                    <div class="tool">
+                        <div class="tool-grid mb-1.5">
+                            <div>
+                                <div class="lbl mb-1">Caption Size</div>
+                                <input type="range" id="caption-size" min="10" max="80" value="22">
+                            </div>
+                            <div>
+                                <div class="lbl mb-1">Caption Gap</div>
+                                <input type="range" id="gap-code-caption" min="-80" max="100" value="15">
+                            </div>
+                        </div>
+                        <div class="font-row">
+                            <div class="dd font-dd" data-dd="caption-font">
+                                <div class="dd-btn field rounded-lg font-bold">
+                                    <span class="dd-label">Arial</span>
+                                    <svg class="dd-chev h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" d="M6 9l6 6 6-6"/></svg>
+                                </div>
+                                <div class="dd-menu font-menu"></div>
+                                <select id="caption-font" class="hidden"></select>
+                            </div>
+                            <div class="fx-group">
+                                <button type="button" class="fx-btn" data-fx="bold" data-target="caption" title="Bold"><span class="fx-b">B</span></button>
+                                <button type="button" class="fx-btn" data-fx="italic" data-target="caption" title="Italic"><span class="fx-i">I</span></button>
+                                <button type="button" class="fx-btn" data-fx="underline" data-target="caption" title="Underline"><span class="fx-u">U</span></button>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+
+                <main class="d-preview"><div class="preview-toolbar"><div><span class="section-index">LIVE CANVAS</span><strong>Label preview</strong></div><div class="preview-buttons"><button type="button" class="ui-btn" id='mobile-inspector' onclick='uiInspector()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--solid)"/><circle cx="15" cy="12" r="2" fill="var(--solid)"/><circle cx="10" cy="18" r="2" fill="var(--solid)"/></svg><span>Settings</span></button><button type="button" class="ui-btn" id='layout-toggle' onclick='uiLayout()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Grid</span></button><button type="button" class="ui-btn" id='focus-toggle' onclick='uiFocus()'><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg><span>Focus</span></button></div></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6 content-start" id="designer-preview-grid"></div>
+                </main>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const fileInput = document.getElementById('file-input'), dropZone = document.getElementById('drop-zone'), dataBody = document.getElementById('data-body'), actionButtons = document.getElementById('actions');
+        let tableData = [];
+        // 2-up and odd-leftover splitting default ON; caption breaking stays OFF.
+        let twoUpEnabled = true;
+        let splitAxis = 'auto'; // 'auto' | 'width' | 'height' -- auto splits whichever side is longer
+        let breakCaptionEnabled = false;
+        let splitOddLeftover = true; // default: when rows are odd, the leftover ALSO splits (other half blank) instead of staying a full-size single
+        // Returns the half-sticker size (mm/cm/in, same unit as dim-width/height)
+        // used for ONE of the two QR labels when 2-up is ON.
+        function getSplitDims() {
+            let w = parseFloat(dimWidth.value) || 280, h = parseFloat(dimHeight.value) || 373;
+            let axis = splitAxis;
+            if (axis === 'auto') axis = (w >= h) ? 'width' : 'height';
+            const gapEl = document.getElementById('twoup-gap-slider');
+            const gap = gapEl ? (parseFloat(gapEl.value) || 0) : 0;
+            // Each half is always EXACTLY half the configured sticker size -- its own
+            // border/QR/code/caption never shrinks because of the gap. The gap is pure
+            // added space between the two halves, so the overall printed sticker grows
+            // by the gap amount instead (see getPhysicalTotal).
+            return (axis === 'width')
+                ? { axis, subW: w / 2, subH: h, gap }
+                : { axis, subW: w, subH: (h / 2), gap };
+        }
+        // The REAL final physical size of a 2-up sticker (what actually gets printed),
+        // in the same unit as dim-width/height: the original w×h, grown by the gap
+        // along whichever side was split.
+        function getPhysicalTotal(s) {
+            let w = parseFloat(dimWidth.value) || 280, h = parseFloat(dimHeight.value) || 373;
+            return s.axis === 'width' ? { w: w + s.gap, h } : { w, h: h + s.gap };
+        }
+        // The physical gap (same unit as dim-width/height) converted into this
+        // config's 280-reference CSS-pixel space. `rotated` picks the right scale
+        // (box width is always what "280" maps to, except when rotated, where it's
+        // the box's own short side instead -- see getRenderDims).
+        function getGapPx(s, rotated) {
+            const k = 280 / (rotated ? s.subH : s.subW);
+            return s.gap * k;
+        }
+        // CSS reference width (in the 280px-base coordinate space) of the combined
+        // sticker when 2-up is ON: two 280px sub-boxes side-by-side (width split)
+        // need 560; stacked (height split) only need 280, same as a normal sticker --
+        // plus the gap between them. When the half ends up rotated (see
+        // getRenderDims), each box is a shell of width shellW instead of a plain
+        // 280px box, so the total is different.
+        function computeStickerBaseWidth() {
+            if (!twoUpEnabled) return 280;
+            const s = getSplitDims();
+            const rotated = s.subW > s.subH;
+            const gapPx = getGapPx(s, rotated);
+            if (!rotated) return s.axis === 'width' ? (560 + gapPx) : 280; // gap only affects total WIDTH when splitting by width
+            const shellW = 280 * (s.subW / s.subH);
+            return s.axis === 'width' ? (shellW * 2 + gapPx) : shellW;
+        }
+        // The natural (unscaled) footprint of just the two sticker halves, touching
+        // (gap = 0) -- a STABLE reference used only to compute the preview scale, so
+        // that scale never changes as the gap slider moves (only the gap itself does).
+        function getNaturalFootprintNoGap(fullsize) {
+            if (!twoUpEnabled || fullsize) {
+                const rd = getRenderDims(true);
+                return { natW: 280, natH: 280 * (rd.h / rd.w) };
+            }
+            const s = getSplitDims();
+            const rotated = s.subW > s.subH;
+            if (!rotated) {
+                const boxH = 280 * (s.subH / s.subW);
+                return s.axis === 'width' ? { natW: 560, natH: boxH } : { natW: 280, natH: boxH * 2 };
+            }
+            const shellW = 280 * (s.subW / s.subH);
+            return s.axis === 'width' ? { natW: shellW * 2, natH: 280 } : { natW: shellW, natH: 280 * 2 };
+        }
+        // The exact on-screen footprint of a card INCLUDING the real gap -- used only
+        // to size the preview stage box itself (which is allowed to grow/shrink with
+        // the gap, same as the real sticker does), never to compute the scale.
+        function getNaturalFootprint(fullsize) {
+            if (!twoUpEnabled || fullsize) return getNaturalFootprintNoGap(fullsize);
+            const s = getSplitDims();
+            const rotated = s.subW > s.subH;
+            const gapPx = getGapPx(s, rotated);
+            const base = getNaturalFootprintNoGap(fullsize);
+            return s.axis === 'width' ? { natW: base.natW + gapPx, natH: base.natH } : { natW: base.natW, natH: base.natH + gapPx };
+        }
+        // Preview stage sizing: scale comes ONLY from the gap-free footprint (so it
+        // never changes as the gap slider moves); the stage box is sized from the
+        // real, gap-inclusive footprint plus a constant cosmetic margin on all sides.
+        const PREVIEW_TARGET = 190, PREVIEW_MARGIN = 15;
+        function computeStagePreview(fullsize) {
+            const noGap = getNaturalFootprintNoGap(fullsize);
+            const scale = Math.min(PREVIEW_TARGET / noGap.natW, PREVIEW_TARGET / noGap.natH, 1);
+            const withGap = getNaturalFootprint(fullsize);
+            return { scale, stageW: withGap.natW * scale + PREVIEW_MARGIN * 2, stageH: withGap.natH * scale + PREVIEW_MARGIN * 2 };
+        }
+        // What width/height a given box's own layout (computeLayout/aspect-ratio) should
+        // use. `forceFull` = true always means the full, un-split sticker (off mode, or
+        // the odd leftover row in 2-up mode) -- unchanged from before.
+        // Otherwise: if the half would come out WIDER than tall (landscape), its content
+        // reads better rotated 90° (like turning a tall sticker on its side), so we lay
+        // it out as if it were the transposed/portrait box (w/h swapped) and the actual
+        // rotation is applied separately when building the markup/SVG. `rotated` tells
+        // the caller whether that swap happened.
+        function getRenderDims(forceFull) {
+            let w = parseFloat(dimWidth.value) || 280, h = parseFloat(dimHeight.value) || 373;
+            if (!twoUpEnabled || forceFull) return { w, h, rotated: false };
+            const s = getSplitDims();
+            if (s.subW > s.subH) return { w: s.subH, h: s.subW, rotated: true };
+            return { w: s.subW, h: s.subH, rotated: false };
+        }
+
+        // Theme Setup
+        document.getElementById('theme-selector').addEventListener('change', (e) => {
+            document.body.setAttribute('data-theme', e.target.value);
+        });
+
+        // ============================================================
+        // MOUSE-REACTIVE PARTICLE FIELD
+        // Floating particles drift slowly; near the cursor they get pushed
+        // away, and close pairs are linked with faint lines (constellation).
+        // Colors follow the active theme accents.
+        // ============================================================
+        // ============================================================
+        // ANTIGRAVITY-STYLE PARTICLE FIELD
+        // Tiny dash/speck particles drift slowly upward (like rising sparks),
+        // twinkle in and out, and get gently pushed by the cursor. Colours are
+        // theme-specific: cool electric blues on dark, soft indigo/violet on light.
+        // ============================================================
+        (function particles() {
+            const canvas = document.getElementById('particle-canvas');
+            const ctx = canvas.getContext('2d');
+            let W, H, parts = [], DPR = Math.min(window.devicePixelRatio || 1, 2);
+            const mouse = { x: -9999, y: -9999 };
+            const COUNT = () => Math.min(160, Math.floor(window.innerWidth * window.innerHeight / 9000));
+
+            // Per-theme palettes (Antigravity look = electric blues/cyans on dark)
+            const PALETTES = {
+                light:    ['#6366f1', '#8b5cf6', '#a78bfa', '#c4b5fd'],
+                dark:     ['#3b82f6', '#60a5fa', '#22d3ee', '#818cf8'],
+                gradient: ['#fde047', '#f0abfc', '#5eead4', '#ffffff']
+            };
+            function palette() { return PALETTES[document.body.getAttribute('data-theme')] || PALETTES.light; }
+            let COLORS = palette();
+
+            function resize() {
+                W = window.innerWidth; H = window.innerHeight;
+                canvas.width = W * DPR; canvas.height = H * DPR;
+                canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+                ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+            }
+            function spawn(i) {
+                return {
+                    x: Math.random() * W,
+                    y: Math.random() * H,
+                    len: Math.random() * 9 + 3,           // dash length
+                    w: Math.random() < 0.35 ? 2 : 1,      // some fatter
+                    vy: -(Math.random() * 0.5 + 0.18),    // rising
+                    vx: (Math.random() - 0.5) * 0.25,     // slight lateral drift
+                    tw: Math.random() * Math.PI * 2,      // twinkle phase
+                    tws: Math.random() * 0.03 + 0.008,    // twinkle speed
+                    base: Math.random() * 0.5 + 0.35,     // base opacity
+                    c: COLORS[i % COLORS.length]
+                };
+            }
+            function makeParts() {
+                const n = COUNT(); parts = [];
+                for (let i = 0; i < n; i++) parts.push(spawn(i));
+            }
+            window.addEventListener('resize', () => { resize(); makeParts(); });
+            window.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+            window.addEventListener('mouseout', () => { mouse.x = -9999; mouse.y = -9999; });
+            const themeObserver = new MutationObserver(() => { COLORS = palette(); parts.forEach((p, i) => p.c = COLORS[i % COLORS.length]); });
+            themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
+
+            function tick() {
+                ctx.clearRect(0, 0, W, H);
+                ctx.lineCap = 'round';
+                for (let i = 0; i < parts.length; i++) {
+                    const p = parts[i];
+                    // gentle cursor push
+                    const dx = p.x - mouse.x, dy = p.y - mouse.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < 120 && dist > 0) {
+                        const f = (120 - dist) / 120;
+                        p.x += (dx / dist) * f * 1.4;
+                        p.y += (dy / dist) * f * 1.4;
+                    }
+                    p.x += p.vx; p.y += p.vy;
+                    p.tw += p.tws;
+                    // recycle when it drifts off the top (respawn at bottom)
+                    if (p.y < -12) { Object.assign(p, spawn(i)); p.y = H + 8; }
+                    if (p.x < -12) p.x = W + 8; if (p.x > W + 12) p.x = -8;
+                    // twinkle: opacity oscillates
+                    const alpha = p.base * (0.55 + 0.45 * Math.sin(p.tw));
+                    ctx.globalAlpha = alpha;
+                    ctx.strokeStyle = p.c;
+                    ctx.lineWidth = p.w;
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(p.x - p.vx * p.len * 2.2, p.y - p.vy * p.len * 2.2);
+                    ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+                requestAnimationFrame(tick);
+            }
+            resize(); makeParts(); tick();
+        })();
+
+        // ============================================================
+        // FONT PICKER + B/I/U STYLE STATE
+        // System fonts only (zero download, works fully offline on the
+        // restricted railway network). Each entry: label + CSS font stack.
+        // A generic fallback keeps text rendering if a font isn't installed.
+        // ============================================================
+        const FONTS = [
+            { name: 'Calibri',            stack: "Calibri, Carlito, 'Segoe UI', sans-serif" },
+            { name: 'Arial',              stack: "Arial, 'Helvetica Neue', Helvetica, sans-serif" },
+            { name: 'Helvetica',          stack: "'Helvetica Neue', Helvetica, Arial, sans-serif" },
+            { name: 'Segoe UI',           stack: "'Segoe UI', Tahoma, sans-serif" },
+            { name: 'Verdana',            stack: "Verdana, Geneva, sans-serif" },
+            { name: 'Tahoma',             stack: "Tahoma, Geneva, sans-serif" },
+            { name: 'Trebuchet MS',       stack: "'Trebuchet MS', Tahoma, sans-serif" },
+            { name: 'Century Gothic',     stack: "'Century Gothic', 'Apple Gothic', sans-serif" },
+            { name: 'Franklin Gothic',    stack: "'Franklin Gothic Medium', 'Arial Narrow', Arial, sans-serif" },
+            { name: 'Gill Sans',          stack: "'Gill Sans', 'Gill Sans MT', Calibri, sans-serif" },
+            { name: 'Candara',            stack: "Candara, Calibri, sans-serif" },
+            { name: 'Corbel',             stack: "Corbel, 'Lucida Grande', sans-serif" },
+            { name: 'Lucida Sans',        stack: "'Lucida Sans Unicode', 'Lucida Grande', sans-serif" },
+            { name: 'Impact',             stack: "Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif" },
+            { name: 'Arial Black',        stack: "'Arial Black', Gadget, sans-serif" },
+            { name: 'Bahnschrift',        stack: "Bahnschrift, 'DIN Alternate', sans-serif" },
+            { name: 'Times New Roman',    stack: "'Times New Roman', Times, serif" },
+            { name: 'Georgia',            stack: "Georgia, 'Times New Roman', serif" },
+            { name: 'Garamond',           stack: "Garamond, 'Times New Roman', serif" },
+            { name: 'Cambria',            stack: "Cambria, Georgia, serif" },
+            { name: 'Book Antiqua',       stack: "'Book Antiqua', 'Palatino Linotype', Palatino, serif" },
+            { name: 'Palatino',           stack: "'Palatino Linotype', 'Book Antiqua', Palatino, serif" },
+            { name: 'Consolas',           stack: "Consolas, 'Courier New', monospace" },
+            { name: 'Courier New',        stack: "'Courier New', Courier, monospace" },
+            { name: 'Lucida Console',     stack: "'Lucida Console', Monaco, monospace" },
+            { name: 'Cascadia Code',      stack: "'Cascadia Code', 'Cascadia Mono', Consolas, monospace" },
+            { name: 'Comic Sans MS',      stack: "'Comic Sans MS', 'Comic Sans', cursive" },
+            { name: 'Segoe Print',        stack: "'Segoe Print', 'Bradley Hand', cursive" },
+            { name: 'Segoe Script',       stack: "'Segoe Script', 'Brush Script MT', cursive" },
+            { name: 'Brush Script',       stack: "'Brush Script MT', 'Segoe Script', cursive" }
+        ];
+        // Per-target font stack + B/I/U flags. Defaults keep CODE=Arial, Caption=Arial.
+        const fontState = {
+            code:    { stack: FONTS[1].stack, bold: true, italic: false, underline: false },
+            caption: { stack: FONTS[1].stack, bold: true, italic: false, underline: false }
+        };
+        // Build the option lists inside each font dropdown, each previewing its own font.
+        (function populateFontMenus() {
+            [['code-font', 1], ['caption-font', 1]].forEach(([id, defIdx]) => {
+                const dd = document.querySelector(`.dd[data-dd="${id}"]`);
+                const menu = dd.querySelector('.dd-menu');
+                const sel = dd.querySelector('select');
+                FONTS.forEach((f, i) => {
+                    const opt = document.createElement('div');
+                    opt.className = 'dd-opt' + (i === defIdx ? ' sel' : '');
+                    opt.dataset.val = f.stack;
+                    opt.textContent = f.name;
+                    opt.style.fontFamily = f.stack;
+                    menu.appendChild(opt);
+                    const o = document.createElement('option');
+                    o.value = f.stack; o.textContent = f.name;
+                    if (i === defIdx) o.selected = true;
+                    sel.appendChild(o);
+                });
+            });
+        })();
+
+        // ============================================================
+        // ANIMATED CUSTOM DROPDOWNS
+        // Each .dd wraps a hidden native <select> (unchanged IDs) so all
+        // existing logic keeps reading .value. Clicking an option updates
+        // the label, the .sel highlight, and fires the select's change event.
+        // ============================================================
+        (function dropdowns() {
+            document.querySelectorAll('.dd').forEach(dd => {
+                const btn = dd.querySelector('.dd-btn');
+                const label = dd.querySelector('.dd-label');
+                const sel = dd.querySelector('select');
+                const menu = dd.querySelector('.dd-menu');
+                const isFontMenu = menu && menu.classList.contains('font-menu');
+                // Font-menu labels preview in their own font.
+                if (isFontMenu) {
+                    const selOpt = dd.querySelector('.dd-opt.sel');
+                    if (selOpt) label.style.fontFamily = selOpt.dataset.val;
+                }
+                // Fixed-positioned font menu: anchor to the button, flip up if it would
+                // overflow the viewport bottom. Keeps it above the panel's scroll clip.
+                const placeMenu = () => {
+                    if (!isFontMenu) return;
+                    const r = btn.getBoundingClientRect();
+                    const menuW = 210, mh = 230, pad = 8;
+                    // Horizontal: align to button's left, but keep fully on-screen.
+                    let left = r.left;
+                    if (left + menuW > window.innerWidth - pad) left = window.innerWidth - menuW - pad;
+                    if (left < pad) left = pad;
+                    menu.style.left = left + 'px';
+                    menu.style.width = menuW + 'px';
+                    // Vertical: prefer below, flip above if not enough room below.
+                    const below = window.innerHeight - r.bottom;
+                    if (below < mh + 12) {
+                        menu.style.top = 'auto';
+                        menu.style.bottom = (window.innerHeight - r.top + 7) + 'px';
+                    } else {
+                        menu.style.bottom = 'auto';
+                        menu.style.top = (r.bottom + 7) + 'px';
+                    }
+                };
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const wasOpen = dd.classList.contains('open');
+                    document.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open'));
+                    if (!wasOpen) {
+                        dd.classList.add('open');
+                        placeMenu();
+                        // stagger the option entrance
+                        dd.querySelectorAll('.dd-opt').forEach((o, i) => { o.style.animationDelay = (i * 0.04) + 's'; });
+                    }
+                });
+                dd.querySelectorAll('.dd-opt').forEach(opt => {
+                    opt.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        dd.querySelectorAll('.dd-opt').forEach(o => o.classList.remove('sel'));
+                        opt.classList.add('sel');
+                        label.textContent = opt.textContent;
+                        if (isFontMenu) label.style.fontFamily = opt.dataset.val;
+                        if (sel) { sel.value = opt.dataset.val; sel.dispatchEvent(new Event('change')); }
+                        dd.classList.remove('open');
+                    });
+                });
+            });
+            document.addEventListener('click', () => document.querySelectorAll('.dd.open').forEach(o => o.classList.remove('open')));
+        })();
+
+        // Drag & Drop
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+        dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('drag-over'); processFiles(e.dataTransfer.files); });
+        fileInput.addEventListener('change', (e) => processFiles(e.target.files));
+
+        async function processFiles(files) {
+            for (let file of files) {
+                let qrData = null;
+                if (file.type.startsWith('image/')) {
+                    qrData = await readQRCode(file);
+                } else if (file.type === 'application/pdf') {
+                    qrData = await readPDFQRCode(file);
+                } else continue;
+
+                if (qrData) {
+                    const row = parseData(qrData, file.name, tableData.length + 1);
+                    tableData.push(row); renderRow(row);
+                }
+            }
+            if (tableData.length > 0) actionButtons.classList.remove('hidden');
+            updateRecordCount();
+        }
+
+        // Image QR
+        function readQRCode(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+                        canvas.width = img.width; canvas.height = img.height; ctx.drawImage(img, 0, 0);
+                        try { resolve(jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)?.data || null); } catch { resolve(null); }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        // PDF QR
+        function readPDFQRCode(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = async function(e) {
+                    const typedarray = new Uint8Array(e.target.result);
+                    try {
+                        const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                            const page = await pdf.getPage(pageNum);
+                            const viewport = page.getViewport({ scale: 2.0 });
+                            const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+                            canvas.height = viewport.height; canvas.width = viewport.width;
+                            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                            const code = jsQR(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+                            if (code && code.data) return resolve(code.data);
+                        }
+                        resolve(null);
+                    } catch { resolve(null); }
+                };
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        function parseData(link, fileName, index) {
+            const code = link.includes('=') ? link.split('=').pop().substring(0, 6) : "N/A", name = fileName.split('.')[0], match = name.match(/(\d{3})[-](\d{3})$/);
+            const feNo = match ? `${match[1]}/${match[2]}` : (name.includes('_') ? name.split('_').pop().replace('-','/') : "N/A"), depot = "CDO/CNB-";
+            return { srNo: index, code, feNo, depot, caption: depot + feNo, link };
+        }
+
+        function renderRow(row) {
+            const tr = document.createElement('tr');
+            tr.className = "hover:bg-slate-50/80 transition-colors bg-white group";
+            // Duplicate code detection: flag if this code already appears in an earlier scanned row.
+            const isDup = tableData.some(r => r !== row && r.code === row.code && row.code !== "N/A");
+            const codeCell = isDup
+                ? `<td class="p-5 font-mono text-red-600 font-extrabold border-b border-slate-100/50"><span title="Duplicate code — same QR code scanned more than once">${row.code} <span class="ml-1 inline-flex items-center rounded-full bg-red-100 text-red-700 text-[10px] font-bold px-2 py-0.5">DUP</span></span></td>`
+                : `<td class="p-5 font-mono text-blue-600 font-extrabold border-b border-slate-100/50">${row.code}</td>`;
+            const safeLink = String(row.link).replace(/'/g, "\\'");
+            tr.innerHTML = `
+                <td class="p-5 text-slate-600 font-bold border-b border-slate-100/50">
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="deleteRow(${row.srNo})" title="Delete this entry" class="delete-row-btn shrink-0 p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition-colors border border-transparent hover:border-red-200">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                        </button>
+                        <span>${row.srNo}</span>
+                    </div>
+                </td>
+                ${codeCell}
+                <td class="p-5 text-slate-700 font-medium border-b border-slate-100/50">${row.feNo}</td>
+                <td class="p-5 text-slate-700 font-medium border-b border-slate-100/50">${row.depot}</td>
+                <td class="p-5 font-extrabold text-slate-900 border-b border-slate-100/50">${row.caption}</td>
+                <td class="p-5 text-[11px] text-slate-400 font-medium border-b border-slate-100/50">
+                    <div class="flex items-center gap-2">
+                        <span class="truncate max-w-[150px]" title="${row.link}">${row.link}</span>
+                        <button type="button" onclick="copyLink(this, '${safeLink}')" title="Copy link" class="copy-link-btn shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors border border-transparent hover:border-indigo-200">
+                            <svg class="copy-ico w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                        </button>
+                    </div>
+                </td>
+            `;
+            dataBody.appendChild(tr);
+        }
+
+        // Copy a row's link to the clipboard and give quick visual feedback (checkmark).
+        function copyLink(btn, link) {
+            const done = () => {
+                const ico = btn.querySelector('.copy-ico');
+                const prev = ico.innerHTML;
+                ico.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
+                btn.classList.add('text-emerald-600');
+                setTimeout(() => { ico.innerHTML = prev; btn.classList.remove('text-emerald-600'); }, 1200);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(link).then(done).catch(() => fallbackCopy(link, done));
+            } else { fallbackCopy(link, done); }
+        }
+        function fallbackCopy(text, cb) {
+            const ta = document.createElement('textarea');
+            ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); cb && cb(); } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
+        // Delete a scanned entry by its current Sr No, then renumber + re-evaluate duplicates.
+        function deleteRow(srNo) {
+            const idx = tableData.findIndex(r => r.srNo === srNo);
+            if (idx === -1) return;
+            tableData.splice(idx, 1);
+            tableData.forEach((r, i) => { r.srNo = i + 1; });
+            rerenderTable();
+            if (tableData.length === 0) actionButtons.classList.add('hidden');
+        }
+        function rerenderTable() {
+            dataBody.innerHTML = '';
+            tableData.forEach(r => renderRow(r));
+            updateRecordCount();
+        }
+        function updateRecordCount() {
+            const el = document.getElementById('record-count');
+            if (el) el.textContent = tableData.length ? `${tableData.length} record${tableData.length > 1 ? 's' : ''}` : '';
+        }
+
+        function openDesigner() { if (!tableData.length) return studioNotice("No QR records yet", "Import and scan QR files before opening Label Designer.", "OK"); document.getElementById('designer-overlay').style.display = 'block'; document.body.style.overflow = 'hidden'; generateDesignerCards(); updateAspectRatioUI(); syncOrientationUI(); }
+        function closeDesigner() { document.getElementById('designer-overlay').style.display = 'none'; document.body.style.overflow = ''; }
+
+        // Builds ONE QR+code+caption box -- the exact same markup/logic a sticker has
+        // always used. `opts.fullsize` forces the FULL sticker size for this box even
+        // while 2-up is on (used for the odd leftover row). `opts.extraClass`,
+        // `opts.dataCaption`, `opts.baseWidth` are only set when this box IS the
+        // physical sticker by itself (single mode / odd leftover); for a true 2-up
+        // pair those live on the outer wrapper instead.
+        function buildQrBoxHTML(index, elementId, opts) {
+            opts = opts || {};
+            const item = tableData[index];
+            // Break Caption toggle: show depot (e.g. "CDO/CNB") and the FE number on
+            // their own line instead of one combined line -- independent of 2-up.
+            const capHTML = breakCaptionEnabled
+                ? `<div style="line-height:1">${(item.depot || '').replace(/-+$/, '')}</div><div style="line-height:1; margin-top:0.18em">${item.feNo || ''}</div>`
+                : item.caption;
+            const classAttr = 'label-container rounded-xl' + (opts.extraClass ? ' ' + opts.extraClass : '');
+            const fullsizeAttr = opts.fullsize ? ' data-fullsize="1"' : ` data-slot="${opts.slot || 0}"`;
+            const captionAttr = opts.dataCaption !== undefined ? ` data-caption="${String(opts.dataCaption).replace(/"/g, '&quot;')}"` : '';
+            const baseWAttr = opts.baseWidth !== undefined ? ` data-base-width="${opts.baseWidth}"` : '';
+            const box = `
+                    <div id="${elementId}" class="${classAttr}"${fullsizeAttr}${captionAttr}${baseWAttr}>
+                        <div class="content-area">
+                            <div class="border-frame"></div>
+                            <div id="qr-target-${index}" class="qr-wrapper" style="width: 140px;"></div>
+                            <div class="dynamic-code font-extrabold text-black tracking-tight" style="font-size: 32px; margin-top:20px; font-family:Arial, 'Helvetica Neue', Helvetica, sans-serif;">${item.code}</div>
+                            <div class="dynamic-caption font-bold text-black tracking-wide" style="font-size: 22px; margin-top:15px;">${capHTML}</div>
+                        </div>
+                    </div>`;
+            if (!opts.rotated) return box;
+            // The half ends up wider than tall (landscape) -- instead of squeezing the
+            // normal top-to-bottom QR/code/caption stack into a short box, lay it out
+            // exactly as a normal TALL box (same as always) and rotate the whole thing
+            // 90° so it reads along the long side, same idea as turning a tall sticker
+            // on its side. ".rotate-shell" is the actual landscape footprint on the
+            // sticker; ".rotate-spin" is what carries the rotation.
+            return `
+                    <div class="rotate-shell" style="position:relative; overflow:hidden;">
+                        <div class="rotate-spin" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%) rotate(-90deg);">${box}</div>
+                    </div>`;
+        }
+
+        // An empty placeholder half -- same size/shape (and rotation, if any) as a real
+        // half, but nothing is drawn inside it: no border, no QR, no text. Used for the
+        // "other side" when an odd leftover row is split instead of staying a full
+        // single (Split Odd One Too). It still gets class "label-container" so
+        // updateAspectRatioUI/updateDynamicStyles size it exactly like its sibling --
+        // they already handle a box with no border-frame/qr-wrapper/etc. children fine.
+        function buildBlankBoxHTML(elementId, opts) {
+            opts = opts || {};
+            const box = `<div id="${elementId}" class="label-container rounded-xl"></div>`;
+            if (!opts.rotated) return box;
+            return `
+                    <div class="rotate-shell" style="position:relative; overflow:hidden;">
+                        <div class="rotate-spin" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%) rotate(-90deg);">${box}</div>
+                    </div>`;
+        }
+
+        function generateDesignerCards() {
+            const grid = document.getElementById('designer-preview-grid'); grid.innerHTML = '';
+            syncSplitControls();
+            const step = twoUpEnabled ? 2 : 1;
+            let cardIdx = 0;
+            for (let i = 0; i < tableData.length; i += step) {
+                const item = tableData[i];
+                const item2 = twoUpEnabled ? tableData[i + 1] : undefined; // partner row, if any
+
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-3xl p-5 shadow-xl flex flex-col items-center gap-5 border border-slate-100 transition-transform hover:-translate-y-1 hover:shadow-2xl";
+
+                let stickerId, stickerHTML, dlCaption, svgOnclick, qrIndices;
+                const oddCard = twoUpEnabled && !item2;
+                // Whether THIS card ends up a full-size single sticker (used below for
+                // preview-stage sizing): true single mode, or an odd leftover with
+                // "Split Odd One Too" turned off.
+                const isFullsizeCard = !item2 && !(twoUpEnabled && splitOddLeftover);
+
+                if (!item2 && twoUpEnabled && splitOddLeftover) {
+                    // Odd leftover, but "Split Odd One Too" is ON (the default): split it
+                    // exactly like a real pair -- same size, gap, rotation, border -- just
+                    // the other half is left blank (nothing printed there) since there's
+                    // no second row to put in it.
+                    const s = getSplitDims();
+                    const axis = s.axis;
+                    const rotated = s.subW > s.subH;
+                    const gapPx = getGapPx(s, rotated);
+                    const pairId = `label-export-pair-${i}`;
+                    dlCaption = item.caption; // only one real entry on this sticker
+                    const phys = getPhysicalTotal(s);
+                    const box1 = buildQrBoxHTML(i, `label-export-${i}`, { rotated });
+                    const box2 = buildBlankBoxHTML(`label-export-blank-${i}`, { rotated });
+                    stickerHTML = `
+                    <div id="${pairId}" class="sticker-unit" data-caption="${dlCaption.replace(/"/g, '&quot;')}" data-base-width="${computeStickerBaseWidth()}" data-phys-w="${phys.w}" data-phys-h="${phys.h}" style="display:flex; flex-direction:${axis === 'width' ? 'row' : 'column'}; align-items:flex-start; width:fit-content; gap:${gapPx}px;">${box1}${box2}</div>`;
+                    stickerId = pairId;
+                    svgOnclick = `downloadSVG('${i}', '${dlCaption.replace(/'/g, "\\'")}', 'blank')`;
+                    qrIndices = [i];
+                } else if (!item2) {
+                    // One label, one sticker -- exactly as it has always worked. Also used
+                    // for the odd leftover row when "Split Odd One Too" is turned OFF: it
+                    // simply prints as a normal full-size single sticker.
+                    stickerId = `label-export-${i}`;
+                    dlCaption = item.caption;
+                    stickerHTML = buildQrBoxHTML(i, stickerId, { fullsize: true, extraClass: 'sticker-unit', dataCaption: dlCaption, baseWidth: 280 });
+                    svgOnclick = `downloadSVG('${i}', '${dlCaption.replace(/'/g, "\\'")}')`;
+                    qrIndices = [i];
+                } else {
+                    // Two labels, one sticker: the SAME overall physical sticker size,
+                    // split in half along whichever side is longer (or the side the user
+                    // picked manually) -- each half uses the exact same QR/code/caption
+                    // settings as a normal single sticker, just narrower/shorter, and
+                    // keeps its own full border, same as a single sticker always has.
+                    const s = getSplitDims();
+                    const axis = s.axis;
+                    const rotated = s.subW > s.subH; // landscape half -> rotate its content 90°
+                    const gapPx = getGapPx(s, rotated);
+                    const pairId = `label-export-pair-${i}`;
+                    dlCaption = `${item.caption}+${item2.caption}`;
+                    const phys = getPhysicalTotal(s); // real printed size: original w×h, grown by the gap
+                    const box1 = buildQrBoxHTML(i, `label-export-${i}`, { rotated });
+                    const box2 = buildQrBoxHTML(i + 1, `label-export-${i + 1}`, { rotated, slot: 1 });
+                    stickerHTML = `
+                    <div id="${pairId}" class="sticker-unit" data-caption="${dlCaption.replace(/"/g, '&quot;')}" data-base-width="${computeStickerBaseWidth()}" data-phys-w="${phys.w}" data-phys-h="${phys.h}" style="display:flex; flex-direction:${axis === 'width' ? 'row' : 'column'}; align-items:flex-start; width:fit-content; gap:${gapPx}px;">${box1}${box2}</div>`;
+                    stickerId = pairId;
+                    svgOnclick = `downloadSVG('${i}', '${dlCaption.replace(/'/g, "\\'")}', '${i + 1}')`;
+                    qrIndices = [i, i + 1];
+                }
+
+                // Preview-only: keep the card's visible box a predictable size no
+                // matter how big/oddly-shaped the sticker's real footprint is (2-up,
+                // rotated, or with a gap can all make it very wide or very tall). The
+                // scale is computed exactly from the settings -- never measured from the
+                // live DOM -- so there's no flash/resize jump, and it is based ONLY on
+                // the two halves themselves (gap excluded), so the stickers' own on-
+                // screen size never changes as the gap slider moves -- only the gap
+                // (and the stage's own size, slightly) does, exactly like the real
+                // sticker. Exports are unaffected (see the onclone fix in h2cOptions):
+                // this ONLY changes what's shown here. OFF mode is untouched -- no
+                // stage wrapper at all.
+                if (twoUpEnabled) {
+                    const { scale, stageW, stageH } = computeStagePreview(isFullsizeCard);
+                    stickerHTML = `
+                    <div class="preview-stage" style="width:${stageW}px; height:${stageH}px; overflow:hidden; display:flex; align-items:center; justify-content:center; margin:0 auto; background:#eef0f3; border:1px solid #e1e4e9; border-radius:10px;">
+                        <div class="preview-scale" style="transform: scale(${scale}); transform-origin:center;">${stickerHTML}</div>
+                    </div>`;
+                }
+
+                card.innerHTML = `
+                    ${oddCard ? `<div class="odd-preview-status"><span class="live-dot"></span>${splitOddLeftover ? 'Odd record · split / half blank' : 'Odd record · full-size'}</div>` : ''}
+                    ${stickerHTML}
+                    <div class="w-full flex gap-2 mt-2">
+                        <button onclick="downloadSingle('${stickerId}', '${dlCaption.replace(/'/g, "\\'")}', 'png')" class="flex-1 bg-slate-100 text-slate-700 p-2 rounded-lg font-bold text-xs hover:bg-indigo-50 hover:text-indigo-600 transition-colors border border-slate-200">PNG</button>
+                        <button onclick="downloadSingle('${stickerId}', '${dlCaption.replace(/'/g, "\\'")}', 'jpg')" class="flex-1 bg-slate-100 text-slate-700 p-2 rounded-lg font-bold text-xs hover:bg-indigo-50 hover:text-indigo-600 transition-colors border border-slate-200">JPG</button>
+                        <button onclick="${svgOnclick}" class="flex-1 bg-slate-100 text-slate-700 p-2 rounded-lg font-bold text-xs hover:bg-indigo-50 hover:text-indigo-600 transition-colors border border-slate-200">SVG</button>
+                        <button onclick="downloadPDF('${stickerId}', '${dlCaption.replace(/'/g, "\\'")}')" class="flex-1 bg-slate-100 text-slate-700 p-2 rounded-lg font-bold text-xs hover:bg-red-50 hover:text-red-600 transition-colors border border-slate-200">PDF</button>
+                    </div>
+                `;
+                card.classList.add('d-card-enter');
+                card.style.animationDelay = (cardIdx * 0.06) + 's';
+                grid.appendChild(card);
+                qrIndices.forEach(idx => {
+                    new QRCode(document.getElementById(`qr-target-${idx}`), { text: tableData[idx].link, width: 300, height: 300, colorDark: "#000000", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel[qrErrorLevel] });
+                });
+                cardIdx++;
+            }
+            updateDynamicStyles();
+            updateAspectRatioUI();
+        }
+
+        // Default L, as requested. Higher levels provide more damage recovery.
+        let qrErrorLevel = 'L';
+        const EC_INFO = { L: 'L · ~7% recovery', M: 'M · ~15% recovery', Q: 'Q · ~25% recovery', H: 'H · ~30% recovery' };
+        function setErrorCorrection(level) {
+            qrErrorLevel = level;
+            document.querySelectorAll('.ec-btn').forEach(b => b.classList.toggle('active-ec', b.dataset.ec === level));
+            const info = document.getElementById('ec-val'); if (info) info.textContent = EC_INFO[level];
+            generateDesignerCards(); // re-render QRs at the new correction level
+        }
+
+        // Dimensions Logic
+        const dimWidth = document.getElementById('dim-width'), dimHeight = document.getElementById('dim-height'), dimUnit = document.getElementById('dim-unit'), aspectLock = document.getElementById('aspect-lock');
+        let currentRatio = parseFloat(dimWidth.value) / parseFloat(dimHeight.value);
+
+        dimWidth.addEventListener('input', () => {
+            if(aspectLock.checked && dimWidth.value) dimHeight.value = (parseFloat(dimWidth.value) / currentRatio).toFixed(1);
+            if (twoUpEnabled) refreshTwoUpLayout(); else { updateAspectRatioUI(); updateDynamicStyles(); }
+        });
+        dimHeight.addEventListener('input', () => {
+            if(aspectLock.checked && dimHeight.value) dimWidth.value = (parseFloat(dimHeight.value) * currentRatio).toFixed(1);
+            if (twoUpEnabled) refreshTwoUpLayout(); else { updateAspectRatioUI(); updateDynamicStyles(); }
+        });
+        aspectLock.addEventListener('change', () => { if(aspectLock.checked) currentRatio = parseFloat(dimWidth.value) / parseFloat(dimHeight.value); });
+
+        function updateAspectRatioUI() {
+            // Per element via getRenderDims: a plain full sticker (off mode, or the
+            // odd leftover row in 2-up mode) uses the full ratio; a half-sticker uses
+            // the (possibly swapped-for-rotation) sub ratio. OFF mode is unchanged.
+            document.querySelectorAll('.label-container').forEach(el => {
+                const full = el.dataset.fullsize === '1';
+                const rd = getRenderDims(full);
+                el.style.aspectRatio = `${rd.w} / ${rd.h}`;
+            });
+            // A ".rotate-shell" wraps a half whose content is rotated 90° to fit a
+            // landscape half -- it needs an explicit pixel width/height (not just an
+            // aspect-ratio) so the rotated content inside lines up exactly with it.
+            document.querySelectorAll('.rotate-shell').forEach(shell => {
+                const rd = getRenderDims(false); // shells only ever wrap a non-fullsize half
+                const innerH = 280 * (rd.h / rd.w); // height of the un-rotated inner box
+                shell.style.width = innerH + 'px';
+                shell.style.height = '280px';
+            });
+        }
+
+        // ---- 2 QR / Sticker toggle ----
+        const twoUpToggle = document.getElementById('twoup-toggle'), twoUpSplitRow = document.getElementById('twoup-split-row'), splitAxisSelect = document.getElementById('split-axis');
+        const twoUpGapRow = document.getElementById('twoup-gap-row'), twoUpGapSlider = document.getElementById('twoup-gap-slider'), twoUpGapVal = document.getElementById('twoup-gap-val');
+        const twoUpOddRow = document.getElementById('twoup-odd-row'), twoUpOddToggle = document.getElementById('twoup-odd-toggle');
+        function syncSplitControls() {
+            twoUpEnabled = twoUpToggle.checked;
+            splitOddLeftover = twoUpOddToggle.checked;
+            [twoUpSplitRow, twoUpGapRow, twoUpOddRow].forEach(row => row.style.display = twoUpEnabled ? '' : 'none');
+            const help = document.getElementById('odd-split-help');
+            help.hidden = !twoUpEnabled;
+            help.textContent = splitOddLeftover ? 'ON · Last unpaired QR uses half a sticker; other half stays blank.' : 'OFF · Last unpaired QR uses the full sticker.';
+            if (twoUpEnabled && tableData.length % 2 === 0) help.textContent += ' Applies only to an odd record count.';
+        }
+        twoUpToggle.addEventListener('change', generateDesignerCards);
+        syncSplitControls();
+        splitAxisSelect.addEventListener('change', () => {
+            splitAxis = splitAxisSelect.value;
+            if (twoUpEnabled) refreshTwoUpLayout();
+        });
+        twoUpGapSlider.addEventListener('input', () => {
+            twoUpGapVal.innerText = twoUpGapSlider.value;
+            if (twoUpEnabled) refreshTwoUpLayout();
+        });
+        twoUpOddToggle.addEventListener('change', () => {
+            syncSplitControls();
+            if (twoUpEnabled) generateDesignerCards();
+        });
+
+        // Re-styles the existing 2-up cards in place (gap, row/column direction, QR/code/
+        // caption position via updateDynamicStyles, preview-stage scale) WITHOUT touching
+        // the grid's innerHTML or re-creating any QR codes -- that's what makes dragging
+        // the gap slider smooth/real-time instead of blinking. The one case this can't
+        // just restyle is when a half's rotation needs to flip (crossing the portrait/
+        // landscape threshold), since that changes the DOM structure itself (the
+        // rotate-shell wrapper appearing/disappearing) -- only then it falls back to a
+        // full rebuild.
+        function refreshTwoUpLayout() {
+            const s = getSplitDims();
+            const rotated = s.subW > s.subH;
+            const existingPair = document.querySelector('[id^="label-export-pair-"]');
+            if (existingPair) {
+                const currentlyRotated = !!existingPair.querySelector('.rotate-shell');
+                if (currentlyRotated !== rotated) { generateDesignerCards(); return; }
+            }
+            updateAspectRatioUI();
+            updateDynamicStyles();
+            const gapPx = getGapPx(s, rotated);
+            const phys = getPhysicalTotal(s);
+            document.querySelectorAll('[id^="label-export-pair-"]').forEach(unit => {
+                unit.style.gap = gapPx + 'px';
+                unit.style.flexDirection = s.axis === 'width' ? 'row' : 'column';
+                unit.dataset.baseWidth = computeStickerBaseWidth();
+                unit.dataset.physW = phys.w;
+                unit.dataset.physH = phys.h;
+            });
+            document.querySelectorAll('.preview-stage').forEach(stage => {
+                const scaleEl = stage.querySelector(':scope > .preview-scale');
+                if (!scaleEl) return;
+                const inner = scaleEl.firstElementChild;
+                const fullsize = !!(inner && inner.dataset && inner.dataset.fullsize === '1');
+                const { scale, stageW, stageH } = computeStagePreview(fullsize);
+                scaleEl.style.transform = `scale(${scale})`;
+                stage.style.width = stageW + 'px';
+                stage.style.height = stageH + 'px';
+            });
+        }
+
+        // ---- Break Caption (2 lines) toggle -- independent of 2-up ----
+        const breakCaptionToggle = document.getElementById('break-caption-toggle');
+        breakCaptionToggle.addEventListener('change', () => {
+            breakCaptionEnabled = breakCaptionToggle.checked;
+            generateDesignerCards();
+        });
+
+        // Unit change doesn't alter the w/h ratio, but export scale & PDF size depend
+        // on it — refresh the preview aspect so everything stays in sync.
+        dimUnit.addEventListener('change', updateAspectRatioUI);
+
+        // ---- Vertical / Horizontal orientation toggle ----
+        // 'portrait' => height is the long side; 'landscape' => width is the long side.
+        // Swaps the two dimension values when needed, keeps the ratio lock consistent,
+        // and re-syncs the live preview.
+        function setOrientation(mode) {
+            let w = parseFloat(dimWidth.value) || 0, h = parseFloat(dimHeight.value) || 0;
+            if (mode === 'portrait' && w > h) { [w, h] = [h, w]; }
+            if (mode === 'landscape' && h > w) { [w, h] = [h, w]; }
+            dimWidth.value = w; dimHeight.value = h;
+            currentRatio = w / h;
+            document.getElementById('orient-portrait').classList.toggle('active-orient', mode === 'portrait');
+            document.getElementById('orient-landscape').classList.toggle('active-orient', mode === 'landscape');
+            if (twoUpEnabled) refreshTwoUpLayout(); else { updateAspectRatioUI(); updateDynamicStyles(); }
+        }
+        // Reflect the current dimensions on the toggle (called when designer opens).
+        function syncOrientationUI() {
+            let w = parseFloat(dimWidth.value) || 0, h = parseFloat(dimHeight.value) || 0;
+            const isLandscape = w > h;
+            document.getElementById('orient-portrait').classList.toggle('active-orient', !isLandscape);
+            document.getElementById('orient-landscape').classList.toggle('active-orient', isLandscape);
+        }
+
+        function getExportScaleFactorForWidth(baseWidth) {
+            let w = parseFloat(dimWidth.value) || 280, unit = dimUnit.value, pxWidth = w;
+            if(unit === 'cm') pxWidth = w * 37.7952755906;
+            if(unit === 'mm') pxWidth = w * 3.7795275591;
+            if(unit === 'in') pxWidth = w * 96;
+            let scale = pxWidth / baseWidth;
+            // Enforce a minimum resolution so QR/text export crisp black (no gray/blur),
+            // and cap it so huge dimensions don't blow up memory.
+            if (scale < 4) scale = 4;
+            if (scale > 15) scale = 15;
+            return scale;
+        }
+        function getExportScaleFactor() {
+            return getExportScaleFactorForWidth(280); // 280 is the base CSS width of .label-container
+        }
+
+        // Physical label size in millimetres, derived from Designer dimension fields.
+        // PDF pages use this so print comes out exactly 1:1 (no shift, no auto-resize).
+        // Pass the sticker-unit element when known: a 2-up pair's REAL printed size
+        // (grown by the gap) is stored on it directly (data-phys-w/h); without one
+        // (or for a plain single/off-mode/odd-leftover sticker) this falls back to
+        // the global dim-width/height, exactly as before.
+        function getLabelSizeMM(el) {
+            const unit = dimUnit.value;
+            const toMM = { mm: 1, cm: 10, in: 25.4, px: 25.4 / 96 }; // px assumes 96 dpi
+            let w, h;
+            if (el && el.dataset.physW && el.dataset.physH) { w = parseFloat(el.dataset.physW); h = parseFloat(el.dataset.physH); }
+            else { w = parseFloat(dimWidth.value) || 280; h = parseFloat(dimHeight.value) || 373; }
+            return { w: w * toMM[unit], h: h * toMM[unit] };
+        }
+
+        // Live Styling
+        const controls = ['code-size', 'gap-qr-code', 'caption-size', 'gap-code-caption', 'border-width', 'border-radius', 'border-inset-uni', 'border-inset-v', 'border-inset-h', 'qr-size-slider', 'vpos-slider', 'margin-uni', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'];
+        controls.forEach(id => document.getElementById(id).addEventListener('input', updateDynamicStyles));
+
+        // Uniform margin slider syncs all 4 sides to the same value.
+        document.getElementById('margin-uni').addEventListener('input', () => {
+            const v = Math.max(0, Number(document.getElementById('margin-uni').value) || 0) / 2;
+            ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'].forEach(id => document.getElementById(id).value = v);
+        });
+
+        // Toggle between locked (single uniform field) and manual (4 independent fields).
+        document.getElementById('margin-lock-toggle').addEventListener('change', function() {
+            const locked = this.checked;
+            document.getElementById('margin-uni-row').style.display = locked ? '' : 'none';
+            document.getElementById('margin-manual-rows').style.display = locked ? 'none' : '';
+            if (locked) {
+                // Preserve the larger total reduction when returning to uniform mode.
+                const v = Math.max(...['top','right','bottom','left'].map(side => Math.max(0, Number(document.getElementById('margin-'+side).value)||0)))*2;
+                document.getElementById('margin-uni').value = v;
+                ['top','right','bottom','left'].forEach(side => document.getElementById('margin-'+side).value = v/2);
+            } else {
+                const v = Math.max(0, Number(document.getElementById('margin-uni').value)||0)/2;
+                ['top','right','bottom','left'].forEach(side => document.getElementById('margin-'+side).value = v);
+            }
+            updateDynamicStyles();
+        });
+        // Page Margin's unit label always mirrors the Width/Height unit (mm/cm/in/px).
+        dimUnit.addEventListener('change', () => { document.getElementById('margin-unit-label').textContent = dimUnit.value; updateDynamicStyles(); });
+
+        // Uniform inset slider syncs both V and H to the same value.
+        document.getElementById('border-inset-uni').addEventListener('input', () => {
+            const v = document.getElementById('border-inset-uni').value;
+            document.getElementById('border-inset-v').value = v;
+            document.getElementById('border-inset-h').value = v;
+            updateDynamicStyles();
+        });
+
+        // Toggle between uniform (single slider) and manual (V + H sliders).
+        document.getElementById('inset-uniform-toggle').addEventListener('change', function() {
+            const uni = this.checked;
+            document.getElementById('inset-uniform-row').style.display = uni ? '' : 'none';
+            document.getElementById('inset-v-row').style.display = uni ? 'none' : '';
+            document.getElementById('inset-h-row').style.display = uni ? 'none' : '';
+            if (uni) {
+                // Sync uniform slider to current V value when switching back
+                const v = document.getElementById('border-inset-v').value;
+                document.getElementById('border-inset-uni').value = v;
+                document.getElementById('border-inset-h').value = v;
+                updateDynamicStyles();
+            }
+        });
+
+        // Font pickers: update the target's font stack, then restyle live.
+        document.getElementById('code-font').addEventListener('change', (e) => { fontState.code.stack = e.target.value; updateDynamicStyles(); });
+        document.getElementById('caption-font').addEventListener('change', (e) => { fontState.caption.stack = e.target.value; updateDynamicStyles(); });
+        // B / I / U toggles (MS-Word-like). Each button flips one flag on its target.
+        document.querySelectorAll('.fx-btn').forEach(btn => {
+            const target = btn.dataset.target, fx = btn.dataset.fx;
+            const key = fx === 'bold' ? 'bold' : fx === 'italic' ? 'italic' : 'underline';
+            if (fontState[target][key]) btn.classList.add('on');
+            btn.addEventListener('click', () => {
+                fontState[target][key] = !fontState[target][key];
+                btn.classList.toggle('on', fontState[target][key]);
+                updateDynamicStyles();
+            });
+        });
+
+        // Single source of truth for label layout, in the base 280px coordinate space
+        // (same space as the SVG viewBox and the CSS width of .label-container).
+        // Everything — preview, html2canvas export, and SVG — uses THESE numbers, so
+        // all three render identically. Gaps are edge-to-edge and may go negative (overlap).
+        // One margin model shared by the DOM and SVG. Uniform value is the total
+        // deduction on both axes; manual fields are literal edge distances.
+        function getMargins(forceFull) {
+            const read = id => Math.max(0, Number(document.getElementById(id).value) || 0);
+            const v = read('margin-uni') / 2;
+            const raw = document.getElementById('margin-lock-toggle').checked
+                ? {top:v,right:v,bottom:v,left:v}
+                : {top:read('margin-top'),right:read('margin-right'),bottom:read('margin-bottom'),left:read('margin-left')};
+            const w = Math.max(.001, Number(dimWidth.value)||280), h = Math.max(.001, Number(dimHeight.value)||373);
+            const m = {...raw};
+            // Keep a nonzero printable region even for invalid/excessive input.
+            const limit = (a,b,size) => { const k = Math.min(1, size*.95 / (m[a]+m[b] || 1)); m[a]*=k; m[b]*=k; };
+            limit('left','right',w); limit('top','bottom',h);
+            if (twoUpEnabled && !forceFull) {
+                const s = getSplitDims();
+                // Each split half must retain a printable region. Margin affects
+                // only the sticker's outer edges, never the central split gap.
+                if (s.axis==='width') { m.left=Math.min(m.left,s.subW*.95); m.right=Math.min(m.right,s.subW*.95); }
+                else { m.top=Math.min(m.top,s.subH*.95); m.bottom=Math.min(m.bottom,s.subH*.95); }
+            }
+            return m;
+        }
+        function getMarginsPx(forceFull, slot=0) {
+            const m = getMargins(forceFull), rd = getRenderDims(forceFull);
+            if (twoUpEnabled && !forceFull) {
+                const s = getSplitDims();
+                if (s.axis==='width') { if(slot===0) m.right=0; else m.left=0; }
+                else { if(slot===0) m.bottom=0; else m.top=0; }
+            }
+            // Map physical edges to local coordinates for a -90° rotated half.
+            const local = rd.rotated ? {top:m.left,right:m.top,bottom:m.right,left:m.bottom} : m;
+            const k=280/rd.w;
+            return {top:local.top*k,right:local.right*k,bottom:local.bottom*k,left:local.left*k};
+        }
+        function computeLayout(forceFull, slot=0) {
+            let qrS   = parseFloat(document.getElementById('qr-size-slider').value) || 140;
+            let cSize = parseFloat(document.getElementById('code-size').value) || 32;
+            let capSize = parseFloat(document.getElementById('caption-size').value) || 22;
+            let qGap  = parseFloat(document.getElementById('gap-qr-code').value) || 0;
+            let capGap = parseFloat(document.getElementById('gap-code-caption').value) || 0;
+            let vpos  = parseFloat(document.getElementById('vpos-slider').value) || 0;
+            const rd = getRenderDims(forceFull);
+            const containerH = 280 * (rd.h / rd.w);
+            const m = getMarginsPx(forceFull,slot);
+            const contentW = Math.max(.01,280-m.left-m.right), contentH = Math.max(.01,containerH-m.top-m.bottom);
+            const hasMargin = Object.values(m).some(x=>x>0);
+            const capLines = breakCaptionEnabled ? 2.18 : 1;
+            if (hasMargin) {
+                // Resize all design content uniformly (square QR, text, gaps).
+                // Do not resize the physical sheet or alter border-inset settings.
+                const total = qrS + qGap + cSize + capGap + capSize*capLines;
+                const k = Math.min(1,contentW/280,contentH/containerH,contentW/qrS,contentH/Math.max(1,total));
+                qrS*=k; cSize*=k; capSize*=k; qGap*=k; capGap*=k; vpos*=k;
+            }
+            const total = qrS + qGap + cSize + capGap + capSize*capLines;
+            let startY = (contentH - total)/2 + vpos;
+            if (hasMargin) startY = Math.max(0,Math.min(Math.max(0,contentH-total),startY));
+            return {qrS,cSize,capSize,containerH,margins:m,contentW,contentH,hasMargin,
+                qrTop:startY,codeTop:startY+qrS+qGap,capTop:startY+qrS+qGap+cSize+capGap};
+        }
+
+        function updateDynamicStyles() {
+            const cSize = document.getElementById('code-size').value, qGap = document.getElementById('gap-qr-code').value, capSize = document.getElementById('caption-size').value, capGap = document.getElementById('gap-code-caption').value, bWidth = document.getElementById('border-width').value, bRadius = document.getElementById('border-radius').value, qrS = document.getElementById('qr-size-slider').value, bInsetV = document.getElementById('border-inset-v').value, bInsetH = document.getElementById('border-inset-h').value;
+
+            document.getElementById('bw-val').innerText = bWidth + 'px';
+            document.getElementById('br-val').innerText = bRadius + 'px';
+            document.getElementById('biu-val').innerText = document.getElementById('border-inset-uni').value + 'px';
+            document.getElementById('biv-val').innerText = bInsetV + 'px';
+            document.getElementById('bih-val').innerText = bInsetH + 'px';
+            document.getElementById('qr-size-val').innerText = qrS + 'px';
+            document.getElementById('vpos-val').innerText = document.getElementById('vpos-slider').value + 'px';
+            const margin = getMargins(false), baseW=Number(dimWidth.value)||280, baseH=Number(dimHeight.value)||373;
+            const physical = twoUpEnabled ? getPhysicalTotal(getSplitDims()) : {w:baseW,h:baseH};
+            const fmt = n => Number(n.toFixed(3));
+            document.getElementById('margin-help').textContent = (document.getElementById('margin-lock-toggle').checked ? 'Total reduction; divided across opposite edges. ' : 'Individual physical edges. ') +
+                `Printable: ${fmt(physical.w-margin.left-margin.right)} × ${fmt(physical.h-margin.top-margin.bottom)} ${dimUnit.value} · Paper: ${fmt(physical.w)} × ${fmt(physical.h)} ${dimUnit.value}`;
+
+            // .label-container CSS width is fixed at 280px, so base-280 coords == real px.
+            // Use px directly (font-size % would be relative to parent font, not width — a bug).
+            // Looping container-by-container (instead of one shared layout applied to every
+            // matching element page-wide) lets a box explicitly marked data-fullsize="1" --
+            // the odd leftover sticker in 2-up mode -- use the FULL layout while every other
+            // box uses the (possibly half, in 2-up mode) layout. In OFF mode every container
+            // computes the exact same L as before, so the result is unchanged.
+            document.querySelectorAll('.label-container').forEach(container => {
+                container.style.borderWidth = '0'; container.style.borderRadius = '0';
+                container.style.position = 'relative'; container.style.padding = '0'; container.style.display = 'block';
+
+                const L = computeLayout(container.dataset.fullsize === '1', Number(container.dataset.slot)||0);
+
+                // .content-area is inset by the Page Margin on all 4 sides -- this is
+                // what actually keeps the QR/border/text off the physical edge. Every
+                // position below is relative to THIS (already shrunk) box, not the
+                // full label-container, which is why no extra horizontal math is
+                // needed here: 50%/100% naturally resolve against the smaller box.
+                const ca = container.querySelector(':scope > .content-area');
+                if (ca) {
+                    ca.style.position = 'absolute';
+                    ca.style.overflow = L.hasMargin ? 'hidden' : 'visible';
+                    ca.style.top = L.margins.top + 'px'; ca.style.right = L.margins.right + 'px';
+                    ca.style.bottom = L.margins.bottom + 'px'; ca.style.left = L.margins.left + 'px';
+                }
+                const scope = ca || container; // fall back gracefully if content-area is ever missing
+
+                // Border is drawn by a child .border-frame element so it can be inset from the edge.
+                const bf = scope.querySelector(':scope > .border-frame');
+                if (bf) {
+                    bf.style.position = 'absolute';
+                    bf.style.inset = bInsetV + 'px ' + bInsetH + 'px';
+                    bf.style.border = bWidth + 'px solid #000000';
+                    bf.style.borderRadius = bRadius + 'px';
+                    bf.style.pointerEvents = 'none';
+                    bf.style.zIndex = '5';
+                    bf.style.boxSizing = 'border-box';
+                }
+                const qw = scope.querySelector(':scope > .qr-wrapper');
+                if (qw) {
+                    qw.style.position = 'absolute'; qw.style.left = '50%';
+                    qw.style.top = L.qrTop + 'px'; qw.style.width = L.qrS + 'px';
+                    qw.style.transform = 'translateX(-50%)';
+                }
+                const dc = scope.querySelector(':scope > .dynamic-code');
+                if (dc) {
+                    dc.style.position = 'absolute'; dc.style.left = '0'; dc.style.width = '100%'; dc.style.textAlign = 'center';
+                    dc.style.top = L.codeTop + 'px'; dc.style.fontSize = L.cSize + 'px'; dc.style.lineHeight = '1'; dc.style.margin = '0';
+                    applyFont(dc, fontState.code);
+                }
+                const dcap = scope.querySelector(':scope > .dynamic-caption');
+                if (dcap) {
+                    dcap.style.position = 'absolute'; dcap.style.left = '0'; dcap.style.width = '100%'; dcap.style.textAlign = 'center';
+                    dcap.style.top = L.capTop + 'px'; dcap.style.fontSize = L.capSize + 'px'; dcap.style.lineHeight = '1'; dcap.style.margin = '0';
+                    applyFont(dcap, fontState.caption);
+                }
+            });
+        }
+
+        // Apply a target's font stack + B/I/U flags to a text element (used by preview
+        // and, since exports capture this same DOM, by PNG/JPG/PDF as well).
+        function applyFont(el, st) {
+            el.style.fontFamily = st.stack;
+            el.style.fontWeight = st.bold ? '700' : '400';
+            el.style.fontStyle = st.italic ? 'italic' : 'normal';
+            el.style.textDecoration = st.underline ? 'underline' : 'none';
+        }
+
+        // Downloads
+
+        // html2canvas renders absolutely-positioned text ~0.40*fontSize LOWER than the
+        // browser does (its line-box/baseline quirk). QR images are unaffected, so only text
+        // drifts down in exports. We compensate ONLY in the cloned capture DOM (via onclone),
+        // leaving the live preview untouched, so PNG/JPG/PDF match the preview exactly.
+        // Factor verified by headless render-diff across sizes (see project history).
+        const H2C_TEXT_FIX = 0.40;
+        function h2cOptions(extra, baseWidth) {
+            return Object.assign({
+                scale: getExportScaleFactorForWidth(baseWidth || 280), useCORS: true, backgroundColor: "#ffffff",
+                onclone: (doc) => {
+                    doc.querySelectorAll('.dynamic-code, .dynamic-caption').forEach(el => {
+                        const fs = parseFloat(el.style.fontSize) || 0;
+                        const top = parseFloat(el.style.top) || 0;
+                        el.style.top = (top - H2C_TEXT_FIX * fs) + 'px';
+                    });
+                    // The on-screen preview wraps 2-up stickers in a small fixed-size,
+                    // shrink-to-fit box (.preview-stage / .preview-scale) purely so the
+                    // card doesn't balloon off-screen. That's a DISPLAY-only convenience --
+                    // undo it here, in html2canvas's own private clone, so every exported
+                    // file is always the real, full, correctly-proportioned sticker.
+                    doc.querySelectorAll('.preview-stage').forEach(el => { el.style.width = 'auto'; el.style.height = 'auto'; el.style.overflow = 'visible'; });
+                    doc.querySelectorAll('.preview-scale').forEach(el => { el.style.transform = 'none'; });
+                }
+            }, extra || {});
+        }
+
+        async function downloadSingle(divId, fileName, format) {
+            const el = document.getElementById(divId);
+            const canvas = await html2canvas(el, h2cOptions(null, parseInt(el.dataset.baseWidth) || 280));
+            const link = document.createElement('a'); link.download = `${fileName}.${format}`; link.href = canvas.toDataURL(`image/${format === 'jpg' ? 'jpeg' : 'png'}`, 1.0); link.click();
+        }
+
+        // Render a single label (or, in 2-up mode, a combined sticker holding 2 labels) to a high-res canvas (shared by PDF export).
+        async function labelToCanvas(divId) {
+            const el = document.getElementById(divId);
+            return html2canvas(el, h2cOptions(null, parseInt(el.dataset.baseWidth) || 280));
+        }
+
+        // Single label -> exact-size PDF (one page = one physical label).
+        async function downloadPDF(divId, fileName) {
+            const { jsPDF } = window.jspdf;
+            const { w, h } = getLabelSizeMM(document.getElementById(divId));
+            const canvas = await labelToCanvas(divId);
+            const pdf = new jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: 'mm', format: [w, h] });
+            pdf.addImage(canvas.toDataURL('image/png', 1.0), 'PNG', 0, 0, w, h);
+            pdf.save(`${fileName}.pdf`);
+        }
+
+        // All labels -> one PDF, each on its own exact-size page.
+        async function exportPdfSingle() {
+            const { jsPDF } = window.jspdf;
+            const labels = document.querySelectorAll('.sticker-unit');
+            let pdf = null;
+            for (let i = 0; i < labels.length; i++) {
+                const { w, h } = getLabelSizeMM(labels[i]);
+                const canvas = await html2canvas(labels[i], h2cOptions(null, parseInt(labels[i].dataset.baseWidth) || 280));
+                const img = canvas.toDataURL('image/png', 1.0);
+                if (!pdf) pdf = new jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: 'mm', format: [w, h] });
+                else pdf.addPage([w, h], w > h ? 'landscape' : 'portrait');
+                pdf.addImage(img, 'PNG', 0, 0, w, h);
+            }
+            pdf.save(`Labels_${tableData.length}.pdf`);
+        }
+
+        // All labels -> A4 sheet(s), tiled in a grid at exact physical size.
+        async function exportPdfA4() {
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            const pageW = 210, pageH = 297, margin = 8, gap = 4;
+            let x = margin, y = margin, rowH = 0;
+            const labels = document.querySelectorAll('.sticker-unit');
+            for (let i = 0; i < labels.length; i++) {
+                const { w, h } = getLabelSizeMM(labels[i]);
+                if (x + w > pageW - margin) { x = margin; y += rowH + gap; rowH = 0; } // wrap to next row
+                if (y + h > pageH - margin) { pdf.addPage(); x = margin; y = margin; rowH = 0; } // new page
+                const canvas = await html2canvas(labels[i], h2cOptions(null, parseInt(labels[i].dataset.baseWidth) || 280));
+                pdf.addImage(canvas.toDataURL('image/png', 1.0), 'PNG', x, y, w, h);
+                x += w + gap;
+                rowH = Math.max(rowH, h);
+            }
+            pdf.save(`Labels_A4_${tableData.length}.pdf`);
+        }
+
+        // SVG text attributes from the same font state the preview/PNG use, so SVG matches.
+        const svgFontAttrs = (st) =>
+            `font-family="${st.stack.replace(/"/g, '&quot;')}" font-weight="${st.bold ? 'bold' : 'normal'}" font-style="${st.italic ? 'italic' : 'normal'}" text-decoration="${st.underline ? 'underline' : 'none'}"`;
+
+        // Builds the border + QR + code + caption markup for ONE label inside an SVG,
+        // shifted by (offsetX, offsetY) so two of these can sit side-by-side/stacked
+        // in a single combined 2-up SVG. Same math as the preview/PNG (computeLayout).
+        function buildSvgGroup(index, L, offsetX, offsetY, bWidth, bRadius, bInsetV, bInsetH, rotated) {
+            const item = tableData[index];
+            const qrCanvas = document.querySelector(`#qr-target-${index} canvas`);
+            // SVG <text> y is the alphabetic baseline. In the DOM (line-height:1) the glyph
+            // baseline sits ~1.32*fontSize below the element top. This K aligns SVG text with
+            // the preview/PNG (verified via headless render diff). See test.mjs.
+            const K = 1.32;
+            // When rotated, build everything in LOCAL (un-shifted) coordinates first --
+            // the whole group is rotated and moved into its final slot afterward.
+            const ox = rotated ? 0 : offsetX, oy = rotated ? 0 : offsetY;
+            const m = L.margins; // Page Margin -- keeps everything off the physical edge
+            const contentW = 280 - m.left - m.right, contentH = L.containerH - m.top - m.bottom;
+            const cx = ox + m.left + contentW / 2;
+            const rx = ox + m.left + bInsetH + bWidth / 2, ry = oy + m.top + bInsetV + bWidth / 2;
+            const rw = Math.max(0,contentW - 2 * bInsetH - bWidth), rh = Math.max(0,contentH - 2 * bInsetV - bWidth);
+            let out = `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" rx="${bRadius}" ry="${bRadius}" fill="none" stroke="black" stroke-width="${bWidth}"/>`;
+            out += `<image x="${cx - L.qrS / 2}" y="${oy + m.top + L.qrTop}" width="${L.qrS}" height="${L.qrS}" href="${qrCanvas.toDataURL()}"/>`;
+            out += `<text x="${cx}" y="${oy + m.top + L.codeTop + K * L.cSize}" ${svgFontAttrs(fontState.code)} font-size="${L.cSize}" text-anchor="middle" fill="black">${item.code}</text>`;
+            if (breakCaptionEnabled) {
+                const line1 = (item.depot || '').replace(/-+$/, ''), line2 = item.feNo || '';
+                const lineGap = L.capSize * 1.18; // matches the ~0.18em gap used in the HTML preview
+                out += `<text x="${cx}" y="${oy + m.top + L.capTop + K * L.capSize}" ${svgFontAttrs(fontState.caption)} font-size="${L.capSize}" text-anchor="middle" fill="black">${line1}</text>`;
+                out += `<text x="${cx}" y="${oy + m.top + L.capTop + K * L.capSize + lineGap}" ${svgFontAttrs(fontState.caption)} font-size="${L.capSize}" text-anchor="middle" fill="black">${line2}</text>`;
+            } else {
+                out += `<text x="${cx}" y="${oy + m.top + L.capTop + K * L.capSize}" ${svgFontAttrs(fontState.caption)} font-size="${L.capSize}" text-anchor="middle" fill="black">${item.caption}</text>`;
+            }
+            if (L.hasMargin) {
+                const clipId = `print-clip-${index}`;
+                out = `<defs><clipPath id="${clipId}" clipPathUnits="userSpaceOnUse"><rect x="${ox+m.left}" y="${oy+m.top}" width="${contentW}" height="${contentH}"/></clipPath></defs><g clip-path="url(#${clipId})">${out}</g>`;
+            }
+            if (!rotated) return out;
+            // Rotate -90° about the group's own local center, then translate so the
+            // now-swapped (L.containerH wide x 280 tall) bounding box lands exactly at
+            // (offsetX, offsetY) -- same geometry as the HTML/CSS rotate-shell.
+            const deltaX = offsetX - (140 - L.containerH / 2), deltaY = offsetY - (L.containerH / 2 - 140);
+            return `<g transform="translate(${deltaX},${deltaY}) rotate(-90, 140, ${L.containerH / 2})">${out}</g>`;
+        }
+
+        // index2 is only passed for a 2-up pair; omitted it behaves exactly as before
+        // (also used for the odd leftover row in 2-up mode, which renders full-size).
+        function makeStickerSVG(index, index2) {
+            const bRadius = document.getElementById('border-radius').value, bWidth = document.getElementById('border-width').value,
+                  bInsetV = parseFloat(document.getElementById('border-inset-v').value) || 0, bInsetH = parseFloat(document.getElementById('border-inset-h').value) || 0;
+            const unit = dimUnit.value;
+            const isBlankSplit = index2 === 'blank';
+            const hasPartner = isBlankSplit || (index2 !== undefined && index2 !== '' && index2 !== null && tableData[index2]);
+            const w = parseFloat(dimWidth.value) || 280, h = parseFloat(dimHeight.value) || 373;
+
+            let svgContent;
+            if (!hasPartner) {
+                const L = computeLayout(true); // always full size for a lone label
+                svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}${unit}" height="${h}${unit}" viewBox="0 0 280 ${L.containerH}" style="background:white">${buildSvgGroup(index, L, 0, 0, bWidth, bRadius, bInsetV, bInsetH)}</svg>`;
+            } else {
+                // One combined SVG at the FULL physical sticker size, holding both QR
+                // groups side-by-side or stacked (whichever the split axis is), each
+                // with its own full border -- matches the PNG/PDF/print 2-up output.
+                const L = computeLayout(); // sub-box layout (twoUpEnabled is true here; swapped if rotated)
+                const s = getSplitDims();
+                const axis = s.axis;
+                const rotated = s.subW > s.subH;
+                const gapPx = getGapPx(s, rotated);
+                let viewW, viewH, o1x, o1y, o2x, o2y;
+                if (!rotated) {
+                    viewW = (axis === 'width' ? 560 : 280) + (axis === 'width' ? gapPx : 0);
+                    viewH = (axis === 'width' ? L.containerH : L.containerH * 2) + (axis === 'width' ? 0 : gapPx);
+                    o1x = 0; o1y = 0;
+                    o2x = axis === 'width' ? 280 + gapPx : 0; o2y = axis === 'width' ? 0 : L.containerH + gapPx;
+                } else {
+                    const shellW = L.containerH; // rotated bounding width of one group
+                    if (axis === 'width') { viewW = shellW * 2 + gapPx; viewH = 280; o1x = 0; o1y = 0; o2x = shellW + gapPx; o2y = 0; }
+                    else { viewW = shellW; viewH = 560 + gapPx; o1x = 0; o1y = 0; o2x = 0; o2y = 280 + gapPx; }
+                }
+                const group1 = buildSvgGroup(index, L, o1x, o1y, bWidth, bRadius, bInsetV, bInsetH, rotated);
+                const group2 = isBlankSplit ? '' : buildSvgGroup(index2, computeLayout(false, 1), o2x, o2y, bWidth, bRadius, bInsetV, bInsetH, rotated); // blank side: nothing drawn
+                const phys = getPhysicalTotal(s); // real printed size: original w×h, grown by the gap
+                svgContent = `<svg xmlns="http://www.w3.org/2000/svg" width="${phys.w}${unit}" height="${phys.h}${unit}" viewBox="0 0 ${viewW} ${viewH}" style="background:white">${group1}${group2}</svg>`;
+            }
+            return svgContent;
+        }
+        function downloadSVG(index, fileName, index2) {
+            const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([makeStickerSVG(index,index2)], {type: 'image/svg+xml'})); link.download = `${fileName}.svg`; link.click(); setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        }
+
+        async function downloadAllZip() {
+            const format = document.getElementById('bulk-format').value, btn = event.target;
+            // Route PDF options to their dedicated exporters (not a ZIP).
+            if (format === 'pdf-single' || format === 'pdf-a4') {
+                const old = btn.innerText; btn.innerText = "Processing..."; btn.disabled = true;
+                try { format === 'pdf-single' ? await exportPdfSingle() : await exportPdfA4(); }
+                finally { btn.innerText = old; btn.disabled = false; }
+                return;
+            }
+            const zip = new JSZip(), scale = getExportScaleFactor(), labels = document.querySelectorAll('.sticker-unit');
+            const useFolders = document.getElementById('folder-mode-toggle').checked;
+            btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-5 w-5 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Processing...`;
+            btn.disabled = true;
+            for(let i=0; i < labels.length; i++) {
+                const canvas = format === 'svg' ? null : await html2canvas(labels[i], h2cOptions(null, parseInt(labels[i].dataset.baseWidth) || 280));
+                // Each sticker-unit carries its own caption (set in generateDesignerCards) --
+                // in 2-up mode a sticker holds 2 rows, so tableData[i] would no longer line
+                // up 1:1 with labels[i]; reading it off the element keeps this correct always.
+                const rawName = labels[i].dataset.caption || `Label_${i + 1}`;
+                // Flat mode: sanitize / to - so all files sit at ZIP root.
+                // Folder mode: keep caption as-is (/ creates subfolders in ZIP).
+                const safeName = useFolders ? rawName : rawName.replace(/[\/\\]/g, '-');
+                if (format === 'svg') {
+                    const indices = [...labels[i].querySelectorAll('.qr-wrapper')].map(e=>Number(e.id.replace('qr-target-','')));
+                    const partner = indices.length>1 ? indices[1] : labels[i].querySelector('[id^="label-export-blank-"]') ? 'blank' : undefined;
+                    zip.file(`${safeName}.svg`, makeStickerSVG(indices[0], partner));
+                } else zip.file(`${safeName}.${format}`, canvas.toDataURL(`image/${format === 'jpg' ? 'jpeg' : 'png'}`, 1.0).split(',')[1], {base64: true});
+            }
+            zip.generateAsync({type:"blob"}).then(c => { const l = document.createElement('a'); l.href = URL.createObjectURL(c); l.download = `Labels_Export_${Date.now()}.zip`; l.click(); btn.innerText = "Export All"; btn.disabled = false; });
+        }
+
+        // ---- Direct browser print at exact physical size (fixes shifting/mis-alignment) ----
+        // mode: 'single' = one label per exact-size page | 'a4' = grid on A4 sheet
+        async function printLabels(mode) {
+            const labels = document.querySelectorAll('.sticker-unit');
+            if (!labels.length) return;
+            const { w, h } = getLabelSizeMM(labels[0]);
+
+            const btn = document.querySelector('button[onclick*="printLabels"]');
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.innerHTML = `<svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Preparing...`;
+                btn.disabled = true;
+            }
+
+            try {
+                // Set the physical page size so the printer renders 1:1 with zero margin.
+                let pageStyle = document.getElementById('dynamic-print-style');
+                if (!pageStyle) { pageStyle = document.createElement('style'); pageStyle.id = 'dynamic-print-style'; document.head.appendChild(pageStyle); }
+                pageStyle.innerHTML = (mode === 'a4')
+                    ? `@page { size: A4 portrait; margin: 8mm; }`
+                    : `@page { size: ${w}mm ${h}mm; margin: 0; }`;
+                const namedPrintSizes = new Map();
+
+                // Build a clean print area using high-res renders identical to exports
+                let area = document.getElementById('print-area');
+                if (!area) { area = document.createElement('div'); area.id = 'print-area'; document.body.appendChild(area); }
+                area.className = (mode === 'a4') ? 'a4-grid' : 'single-mode';
+                area.innerHTML = '';
+
+                for (let i = 0; i < labels.length; i++) {
+                    const sz = getLabelSizeMM(labels[i]);
+                    const canvas = await html2canvas(labels[i], h2cOptions(null, parseInt(labels[i].dataset.baseWidth) || 280));
+                    const wrap = document.createElement('div');
+                    wrap.className = 'print-label';
+                    if (mode !== 'a4') {
+                        const key = `${sz.w}:${sz.h}`;
+                        if (!namedPrintSizes.has(key)) {
+                            const name = `sticker${namedPrintSizes.size}`;
+                            namedPrintSizes.set(key, name);
+                            pageStyle.textContent += `\n@page ${name} { size: ${sz.w}mm ${sz.h}mm; margin: 0; }`;
+                        }
+                        wrap.style.page = namedPrintSizes.get(key);
+                        wrap.style.width = sz.w + 'mm'; wrap.style.height = sz.h + 'mm';
+                    }
+                    const img = document.createElement('img');
+                    img.src = canvas.toDataURL('image/png', 1.0);
+                    img.style.width = sz.w + 'mm';
+                    img.style.height = sz.h + 'mm';
+                    img.style.display = 'block';
+                    wrap.appendChild(img);
+                    area.appendChild(wrap);
+                }
+
+                await new Promise(r => setTimeout(r, 100));
+                window.print();
+            } finally {
+                if (btn) {
+                    btn.innerHTML = origHtml;
+                    btn.disabled = false;
+                }
+            }
+        }
+
+        document.getElementById('export-excel').addEventListener('click', () => exportThemedExcel(tableData));
+    </script>
+<footer class="fixed-studio-footer" aria-label="Application credits"><div class="footer-inner"><span class="footer-local"><span class="live-dot"></span> LOCAL WORKSPACE</span><span class="footer-credit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></svg><span>Designed &amp; Developed by: <strong>Salman</strong></span></span><span class="footer-ncr">NORTH CENTRAL RAILWAY</span></div></footer>
+<dialog id="studio-dialog" class="studio-dialog" aria-labelledby="studio-dialog-title" aria-describedby="studio-dialog-message"><div class="studio-dialog-content"><button type="button" class="ui-btn studio-dialog-close" aria-label="Close dialog" data-dialog-cancel>×</button><div class="studio-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg></div><div class="studio-dialog-kicker">QRPRINT STUDIO</div><h2 id="studio-dialog-title"></h2><p id="studio-dialog-message"></p><div class="studio-dialog-actions"><button type="button" class="ui-btn studio-dialog-secondary" data-dialog-cancel>Cancel</button><button type="button" class="ui-btn primary studio-dialog-primary" id="studio-dialog-accept">Continue</button></div></div></dialog>
+<dialog id="configuration-dialog" class="studio-dialog" aria-labelledby="configuration-title" aria-describedby="configuration-status"><div class="studio-dialog-content"><button type="button" class="ui-btn studio-dialog-close" id="configuration-close" aria-label="Close configuration">×</button><div class="studio-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--solid)"/><circle cx="15" cy="12" r="2" fill="var(--solid)"/><circle cx="10" cy="18" r="2" fill="var(--solid)"/></svg></div><div class="studio-dialog-kicker">LABEL PREFERENCES</div><h2 id="configuration-title">Configuration Studio</h2><p>Save, load or restore all label settings without changing your scanned records.</p><div class="configuration-actions"><button type="button" class="ui-btn" id="configuration-export"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg><span><strong>Export configuration</strong><small>Download current settings as config.json</small></span></button><button type="button" class="ui-btn" id="configuration-import"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5"/></svg><span><strong>Import configuration</strong><small>Apply a previously saved JSON file</small></span></button><button type="button" class="ui-btn" id="configuration-reset"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg><span><strong>Reset to defaults</strong><small>Restore the deployed default configuration</small></span></button></div><input id="configuration-file" type="file" accept=".json,application/json" hidden><p id="configuration-status" role="status" aria-live="polite"></p></div></dialog>
+<link rel="stylesheet" href="config-manager.css">
+<script src="studio-dialog.js"></script>
+<script src="themed-excel.js"></script>
+<script src="premium.js"></script>
+<script src="config-manager.js"></script>
+</body>
+</html>
